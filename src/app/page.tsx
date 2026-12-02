@@ -1,108 +1,252 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { Transaction, MonthProjection, CategorySummary, ProjectionMode, Mode } from '@/lib/types';
+import { loadData, saveData, addTransactions, replaceTransactions, updateCategory, setMonth } from '@/lib/db';
+import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
+import { formatMonth, formatNumber, deltaText } from '@/lib/format';
+import CumulativeChart from '@/components/CumulativeChart';
+import TransactionList from '@/components/TransactionList';
+import CategorySummaryComponent from '@/components/CategorySummary';
+import MonthProjectionComponent from '@/components/MonthProjection';
+import DataInput from '@/components/DataInput';
+
+const DEFAULT_CATEGORIES: Record<string, string> = {
+  '식비': '#EF4444',
+  '배달': '#F97316',
+  '패스트푸드': '#F59E0B',
+  '식당': '#84CC16',
+  '카페': '#22C55E',
+  '구독': '#06B6D4',
+  '통신': '#0EA5E9',
+  '교통': '#6366F1',
+  '의료': '#8B5CF6',
+  '보험': '#A855F7',
+  '쇼핑': '#EC4899',
+  '취미·여가': '#14B8A6',
+  '해외결제': '#64748B',
+  '기타': '#78716C',
+};
+
+const DEMO_TRANSACTIONS: Transaction[] = [
+  // 11월 일별 지출 (일시불)
+  { id: 'd1', date: '2026-11-02', description: '마트 장보기', amount: 45000, category: '식비', type: 'one-time' },
+  { id: 'd2', date: '2026-11-03', description: '배민 치킨', amount: 22000, category: '배달', type: 'one-time' },
+  { id: 'd3', date: '2026-11-04', description: '스타벅스', amount: 5500, category: '카페', type: 'one-time' },
+  { id: 'd4', date: '2026-11-05', description: '지하철', amount: 1250, category: '교통', type: 'one-time' },
+  { id: 'd5', date: '2026-11-06', description: '외식 (한정식)', amount: 38000, category: '식당', type: 'one-time' },
+  { id: 'd6', date: '2026-11-07', description: '쿠팡 쇼핑', amount: 32000, category: '쇼핑', type: 'one-time' },
+  { id: 'd7', date: '2026-11-08', description: '병원 진료비', amount: 15000, category: '의료', type: 'one-time' },
+  { id: 'd8', date: '2026-11-09', description: '편의점', amount: 8500, category: '식비', type: 'one-time' },
+  { id: 'd9', date: '2026-11-10', description: '택시', amount: 6800, category: '교통', type: 'one-time' },
+  { id: 'd10', date: '2026-11-11', description: '영화관', amount: 28000, category: '취미·여가', type: 'one-time' },
+  { id: 'd11', date: '2026-11-12', description: '점심 (도시락)', amount: 8000, category: '식비', type: 'one-time' },
+  { id: 'd12', date: '2026-11-13', description: '술자리', amount: 45000, category: '식비', type: 'one-time' },
+  { id: 'd13', date: '2026-11-14', description: '온라인 쇼핑', amount: 18000, category: '쇼핑', type: 'one-time' },
+  { id: 'd14', date: '2026-11-15', description: '카페2', amount: 4500, category: '카페', type: 'one-time' },
+  // 할부
+  { id: 'i1', date: '2026-11-01', description: '냉장고 할부 (12개월)', amount: 83333, category: '쇼핑', type: 'installment', installmentMonths: 12, installmentTotal: 1000000, installmentPaid: 0, installmentInstallNo: 1 },
+  { id: 'i2', date: '2026-11-05', description: '세탁기 할부 (6개월)', amount: 50000, category: '쇼핑', type: 'installment', installmentMonths: 6, installmentTotal: 300000, installmentPaid: 0, installmentInstallNo: 1 },
+  // 구독
+  { id: 's1', date: '2026-11-15', description: 'YouTube Premium', amount: 12900, category: '구독', type: 'subscription', subscriptionId: 'sub1', repeatRule: { period: 'monthly', dayOfMonth: 15 } },
+  { id: 's2', date: '2026-11-10', description: 'Netflix', amount: 17000, category: '구독', type: 'subscription', subscriptionId: 'sub2', repeatRule: { period: 'monthly', dayOfMonth: 10 } },
+  { id: 's3', date: '2026-11-01', description: '통신요금 (SKT)', amount: 85000, category: '통신', type: 'subscription', subscriptionId: 'sub3', repeatRule: { period: 'monthly', dayOfMonth: 1 } },
+];
+
+function todayYYYYMM(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function prevMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const MONTH_LABELS: Record<string, string> = {
+  '2026-11': '2026년 11월',
+  '2026-12': '2026년 12월',
+};
+
+function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${y}년 ${m}월`;
+}
 
 export default function Home() {
-  const [count, setCount] = useState(0);
-  const directCount = useRef(0);
-  const directMsgEl = useRef<HTMLSpanElement>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [categories, setCategories] = useState<Record<string, string>>(DEFAULT_CATEGORIES);
+  const [month, setMonthState] = useState<string>('');
+  const [todayDay, setTodayDay] = useState<number>(0);
+  const [todayStr, setTodayStr] = useState<string>('');
+  const [projectionMode, setProjectionMode] = useState<ProjectionMode>('daily-average');
+  const [chartMode, setChartMode] = useState<Mode>('full');
+  const [tab, setTab] = useState<'all' | 'installments' | 'subscriptions' | 'one-time'>('all');
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const btn = document.getElementById('direct-btn');
-    const msg = document.getElementById('direct-msg');
-    if (btn && msg) {
-      btn.addEventListener('click', () => {
-        directCount.current += 1;
-        (document.getElementById('direct-count') as HTMLSpanElement).textContent =
-          String(directCount.current);
-        msg.style.display = 'inline';
-      });
-    }
+  // 데모 데이터 초기화
+  const initDemo = useCallback(() => {
+    setTransactions(DEMO_TRANSACTIONS);
+    saveData({ transactions: DEMO_TRANSACTIONS, categories: DEFAULT_CATEGORIES, month: todayYYYYMM() });
   }, []);
 
+  // 오늘 날짜 초기화 (클라이언트에서만)
+  useEffect(() => {
+    const d = new Date();
+    setTodayDay(d.getDate());
+    setTodayStr(d.toISOString().slice(0, 10));
+  }, []);
+
+  // 첫 로딩: IndexedDB에서 불러오거나 데모
+  useEffect(() => {
+    let cancelled = false;
+    const setCurrentMonth = () => {
+      if (!cancelled && month === '') {
+        const d = new Date();
+        const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        setMonthState(m);
+      }
+    };
+    loadData().then((data) => {
+      if (cancelled) return;
+      if (data && data.transactions && data.transactions.length > 0) {
+        setTransactions(data.transactions);
+        if (data.categories) setCategories(data.categories);
+        if (data.month) { setMonthState(data.month); }
+        else { setCurrentMonth(); }
+      } else {
+        initDemo();
+        setCurrentMonth();
+      }
+      setLoading(false);
+    }).catch(() => {
+      if (!cancelled) {
+        initDemo();
+        setCurrentMonth();
+        setLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const monthTransactions = transactionsInMonth(transactions, month);
+  const total = monthTransactions.reduce((s, t) => s + t.amount, 0);
+  const passed = daysPassed(month, todayDay);
+  const projection = computeProjection(transactions, month, categories, projectionMode, todayStr);
+  const catSummary = categorySummary(transactions, month, categories);
+  const prevTotal = (() => {
+    const pm = prevMonth(month);
+    const pt = transactionsInMonth(transactions, pm);
+    return pt.reduce((s, t) => s + t.amount, 0);
+  })();
+
+  const handleAdd = useCallback((txs: Transaction[]) => {
+    addTransactions(txs);
+    setTransactions(prev => [...prev, ...txs]);
+  }, []);
+
+  const handlePaste = useCallback((txs: Transaction[]) => {
+    addTransactions(txs);
+    setTransactions(prev => [...prev, ...txs]);
+  }, []);
+
+  const handleFile = useCallback((txs: Transaction[]) => {
+    addTransactions(txs);
+    setTransactions(prev => [...prev, ...txs]);
+  }, []);
+
+  const handleDelete = useCallback((id: string) => {
+    replaceTransactions(transactions.filter(t => t.id !== id));
+    setTransactions(prev => prev.filter(t => t.id !== id));
+  }, [transactions]);
+
+  const handleCategoryUpdate = useCallback((cat: string, color: string) => {
+    updateCategory(cat, color);
+    setCategories(prev => ({ ...prev, [cat]: color }));
+  }, []);
+
+  const handleMonthChange = useCallback((newMonth: string) => {
+    setMonthState(newMonth);
+    setMonth(newMonth);
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="loading-state">
+        <div className="loading-spinner" />
+        <p>데이터를 불러오는 중...</p>
+      </div>
+    );
+  }
+
   return (
-    <main style={{ maxWidth: 640, margin: '40px auto', padding: '0 20px', fontFamily: 'sans-serif' }}>
-      <h1 style={{ fontSize: 20, fontWeight: 700 }}>이벤트 테스트</h1>
-      <p style={{ color: '#666', marginBottom: 24 }}>네 가지로 브라우저 이벤트 동작 여부를 비교</p>
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">지출 시각화</h1>
+          <p className="page-sub">월말 예상 · 누적 그래프 · 카테고리 요약</p>
+        </div>
+        <div className="month-nav">
+          <button className="month-btn" onClick={() => handleMonthChange(prevMonth(month))}>◀</button>
+          <span className="month-label">{monthLabel(month)}</span>
+          <button className="month-btn" onClick={() => handleMonthChange(nextMonth(month))}>▶</button>
+        </div>
+      </header>
 
-      {/* 1) React useState + onClick */}
-      <div style={{ marginBottom: 16, padding: 14, background: '#f6f7f9', borderRadius: 8, border: '1px solid #e5e5e7' }}>
-        <h2 style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>1) React useState + onClick</h2>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button
-            onClick={() => setCount((c) => c + 1)}
-            style={{ padding: '10px 20px', background: '#3b82f6', color: '#fff', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
-          >
-            클릭 (현재 {count}회)
-          </button>
-          {count > 0 && (
-            <span style={{ padding: '8px 12px', background: '#dbeafe', color: '#1e40af', borderRadius: 6, fontSize: 13 }}>
-              state 변경됨
-            </span>
-          )}
+      <div className="chart-section">
+        <CumulativeChart
+          month={month}
+          transactions={transactions}
+          projection={projection}
+          todayDay={todayDay}
+          onModeChange={setChartMode}
+        />
+      </div>
+
+      <div className="bottom-grid">
+        <div className="left-col">
+          <TransactionList
+            month={month}
+            transactions={transactions}
+            activeTab={tab}
+            onTabChange={setTab}
+            onDelete={handleDelete}
+          />
+          <DataInput
+            currentMonth={month}
+            categories={categories}
+            onAdd={handleAdd}
+            onPaste={handlePaste}
+            onFile={handleFile}
+          />
+        </div>
+        <div className="right-col">
+          <MonthProjectionComponent
+            projection={projection}
+            prevTotal={prevTotal}
+            mode={projectionMode}
+            onModeChange={setProjectionMode}
+            month={month}
+          />
+          <CategorySummaryComponent
+            month={month}
+            summary={catSummary}
+            total={total}
+          />
         </div>
       </div>
 
-      {/* 2) 바닐라 onclick (컴포넌트가 렌더링할 때 부착된 inline handler) */}
-      <div style={{ marginBottom: 16, padding: 14, background: '#f6f7f9', borderRadius: 8, border: '1px solid #e5e5e7' }}>
-        <h2 style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>2) 바닐라 onclick (inline handler)</h2>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button
-            onClick={() => {
-              const el = document.getElementById('v-count') as HTMLSpanElement;
-              const msg = document.getElementById('v-msg') as HTMLSpanElement | null;
-              const n = Number(el.textContent) + 1;
-              el.textContent = String(n);
-              if (msg) msg.style.display = 'inline';
-            }}
-            style={{ padding: '10px 20px', background: '#14b8a6', color: '#fff', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
-          >
-            바닐라 클릭
-          </button>
-          <span id="v-count" style={{ padding: '8px 12px', background: '#f0f0f2', borderRadius: 6, fontSize: 13 }}>0</span>
-          <span id="v-msg" style={{ padding: '8px 12px', background: '#d1fae5', color: '#065f46', borderRadius: 6, fontSize: 13, display: 'none' }}>
-            DOM 직접 변경됨
-          </span>
-        </div>
-      </div>
-
-      {/* 3) 단순 링크 (a 태그) */}
-      <div style={{ marginBottom: 16, padding: 14, background: '#f6f7f9', borderRadius: 8, border: '1px solid #e5e5e7' }}>
-        <h2 style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>3) 링크 (a 태그) — 새 창</h2>
-        <a
-          href="https://example.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ padding: '10px 20px', background: '#8b5cf6', color: '#fff', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', textDecoration: 'none', display: 'inline-block' }}
-        >
-          example.com 새 창 열기
-        </a>
-        <p style={{ fontSize: 12, color: '#666', marginTop: 8 }}>
-          클릭 시 새 창이 뜨면 브라우저 click 이벤트 자체는 살아 있다.
-        </p>
-      </div>
-
-      {/* 4) useEffect로 hydrate 후 직접 addEventListener 부착 */}
-      <div style={{ padding: 14, background: '#fff7ed', borderRadius: 8, border: '1px solid #fed7aa' }}>
-        <h2 style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>4) useEffect로 hydrate 후 직접 부착</h2>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <button id="direct-btn" style={{ padding: '10px 20px', background: '#78716c', color: '#fff', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-            직접 부착 onclick
-          </button>
-          <span id="d-count" style={{ padding: '8px 12px', background: '#f0f0f2', borderRadius: 6, fontSize: 13 }}>0</span>
-          <span id="d-msg" style={{ padding: '8px 12px', background: '#ecfdf5', color: '#065f46', borderRadius: 6, fontSize: 13, display: 'none' }}></span>
-        </div>
-        <p style={{ fontSize: 11, color: '#78716c', marginTop: 6 }}>
-          React useEffect가 정상 동작하면 이 버튼도 반응한다.
-        </p>
-      </div>
-
-      <p style={{ fontSize: 12, color: '#9d9da2', marginTop: 18, borderTop: '1px solid #e5e5e7', paddingTop: 10 }}>
-        <strong>결과 해석</strong><br />
-        1)2)3)4) 모두 안 됨 → 이 환경이 JS 이벤트 자체를 막음 (프록시/샌드박스 제한)<br />
-        1)만 안 되고 2)3)4) 되면 → React onClick/hydration 문제 (Next.js App Router 이 환경)<br />
-        4)만 안 되면 → useEffect 미발동 (앞서 확인한 패턴과 동일)
-      </p>
-    </main>
+      <footer className="page-footer">
+        <p className="footer-note">데이터는 브라우저 IndexedDB에 저장됩니다.</p>
+        <button className="sample-btn" onClick={initDemo}>샘플 데이터 다시 넣기</button>
+      </footer>
+    </div>
   );
 }

@@ -1,0 +1,116 @@
+import { Transaction } from './types';
+
+/**
+ * 텍스트/CSV 입력을 파싱해 거래 배열로 만든다.
+ * - 한 줄에 한 거래: "YYYY-MM-DD, 항목, 금액, 카테고리" (CSV, 쉼표/탭/공백 구분 지원)
+ * - 여러 줄 텍스트도 처리
+ * - 헤더 행(날짜, 항목, 금액 등)이 보이면 스킵
+ */
+export function parseTextInput(text: string): { transactions: Transaction[]; errors: string[] } {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const transactions: Transaction[] = [];
+  const errors: string[] = [];
+  let headerSkipped = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+
+    // 헤더 행 건너뛰기
+    if (!headerSkipped) {
+      const lower = line.toLowerCase();
+      if (lower.includes('날짜') || lower.includes('항목') || lower.includes('amount') || lower.includes('description')) {
+        headerSkipped = true;
+        continue;
+      }
+      headerSkipped = true; // 첫 줄은 데이터라고 가정
+    }
+
+    // 쉼표·탭·공백 구분 (공백은 금액 앞 공백 등 처리 위해 정규식)
+    const parts = splitRow(line);
+    if (parts.length < 2) {
+      errors.push(`${i + 1}행: 형식이 맞지 않습니다 → ${line}`);
+      continue;
+    }
+
+    const [dateRaw, descRaw, amountRaw, catRaw, ...rest] = parts;
+
+    // 날짜 파싱 (여러 형식: YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD, MM/DD, MM월 DD일 등)
+    const date = parseDate(dateRaw);
+    if (!date) {
+      errors.push(`${i + 1}행: 날짜를 읽을 수 없습니다 → ${dateRaw}`);
+      continue;
+    }
+
+    // 금액 파싱 (콤마, 원/달러 기호, 소수점 제거)
+    const amount = parseAmount(amountRaw);
+    if (!amount || amount <= 0) {
+      errors.push(`${i + 1}행: 금액을 읽을 수 없습니다 → ${amountRaw}`);
+      continue;
+    }
+
+    const description = descRaw || '항목 없음';
+    const category = (catRaw || '기타').trim();
+    const note = rest.join(', ').trim();
+
+    transactions.push({
+      id: crypto.randomUUID(),
+      date,
+      description,
+      amount,
+      category,
+      type: 'one-time',
+      note: note || undefined,
+    });
+  }
+
+  return { transactions, errors };
+}
+
+/** 행을 쉼표/탭으로 분리 (큰따옴표 안 구분자는 보존) */
+function splitRow(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuote = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') inQuote = !inQuote;
+    else if ((ch === ',' || ch === '\t') && !inQuote) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result.filter((s) => s !== '');
+}
+
+/** 날짜 파싱: YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD, MM/DD, MM월 DD일, YYYY년 MM월 DD일 등 */
+function parseDate(raw: string): string | null {
+  let s = raw.replace(/[년월일]/g, '-').replace(/\./g, '-').replace(/\//g, '-').trim();
+  // 한글 날짜: "8월 13일", "2026년 11월 13일" 등
+  const m = s.match(/^(\d{4})?-?(\d{1,2})[- ]?(월)?[- ]?(\d{1,2})[- ]?(일)?$/);
+  if (m) {
+    const year = m[1] ? Number(m[1]) : new Date().getFullYear();
+    const month = Number(m[2]);
+    const day = Number(m[4]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+  // YYYY-MM-DD 형태 정규식 확인
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    const d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    if (!isNaN(d.getTime())) return iso[0];
+  }
+  return null;
+}
+
+/** 금액 파싱: "1,234,567", "123,456원", "$1,200", "1200.00" → 정수 원 */
+function parseAmount(raw: string): number | null {
+  let s = raw.replace(/[원,$]/g, '').replace(/,/g, '').trim();
+  const v = Number(s);
+  if (!isNaN(v) && v > 0) return Math.round(v);
+  return null;
+}

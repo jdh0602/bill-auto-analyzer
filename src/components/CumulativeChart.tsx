@@ -1,7 +1,6 @@
+'use client';
 // 기존 import (맨 위) 변경
 import 'chart.js/auto';   // ← 추가 (모든 컨트롤러·요소 자동 등록)
-
-'use client';
 
 import {
   Chart as ChartJS,

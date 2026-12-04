@@ -11,11 +11,19 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
   const transactions: Transaction[] = [];
   const errors: string[] = [];
   let headerSkipped = false;
+  let samsungFormat = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
-    // 헤더 행 건너뛰기
+    // 삼성카드 명세서 형식 감지: "이용일,이용구분,가맹점,이용금액" 헤더
+    if (!samsungFormat && line.includes('이용일') && line.includes('가맹점') && line.includes('이용금액')) {
+      samsungFormat = true;
+      headerSkipped = true;
+      continue;
+    }
+
+    // 일반 헤더 행 건너뛰기
     if (!headerSkipped) {
       const lower = line.toLowerCase();
       if (lower.includes('날짜') || lower.includes('항목') || lower.includes('amount') || lower.includes('description')) {
@@ -25,7 +33,53 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
       headerSkipped = true; // 첫 줄은 데이터라고 가정
     }
 
-    // 쉼표·탭·공백 구분 (공백은 금액 앞 공백 등 처리 위해 정규식)
+    // 삼성카드 형식 처리
+    if (samsungFormat) {
+      // 요약 행(일시불합계 등) 건너뛰기
+      const first = line.split(',')[0]?.trim();
+      if (!first || /^일시불합계|할부합계|총합계|합계$/i.test(first) || first === '') {
+        continue;
+      }
+
+      // 삼성카드 열: 이용일, 이용구분, 가맹점, 이용금액, ...
+      const parts = splitRow(line);
+      if (parts.length < 3) {
+        errors.push(`${i + 1}행: 형식이 맞지 않습니다 → ${line}`);
+        continue;
+      }
+
+      // 이용일(YYYYMMDD) → YYYY-MM-DD
+      const dateRaw = parts[0];
+      const date = samsungDate(dateRaw);
+      if (!date) {
+        errors.push(`${i + 1}행: 날짜를 읽을 수 없습니다 → ${dateRaw}`);
+        continue;
+      }
+
+      // 가맹점 → 항목
+      const description = parts[2]?.trim() || '항목 없음';
+
+      // 이용금액 → 금액
+      const amountRaw = parts[3];
+      const amount = parseAmount(amountRaw);
+      if (!amount || amount <= 0) {
+        errors.push(`${i + 1}행: 금액을 읽을 수 없습니다 → ${amountRaw}`);
+        continue;
+      }
+
+      transactions.push({
+        id: crypto.randomUUID(),
+        date,
+        description,
+        amount,
+        category: '기타',
+        type: 'one-time',
+        note: undefined,
+      });
+      continue;
+    }
+
+    // 일반 형식 처리 (기존 로직)
     const parts = splitRow(line);
     if (parts.length < 2) {
       errors.push(`${i + 1}행: 형식이 맞지 않습니다 → ${line}`);
@@ -34,14 +88,12 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
 
     const [dateRaw, descRaw, amountRaw, catRaw, ...rest] = parts;
 
-    // 날짜 파싱 (여러 형식: YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD, MM/DD, MM월 DD일 등)
     const date = parseDate(dateRaw);
     if (!date) {
       errors.push(`${i + 1}행: 날짜를 읽을 수 없습니다 → ${dateRaw}`);
       continue;
     }
 
-    // 금액 파싱 (콤마, 원/달러 기호, 소수점 제거)
     const amount = parseAmount(amountRaw);
     if (!amount || amount <= 0) {
       errors.push(`${i + 1}행: 금액을 읽을 수 없습니다 → ${amountRaw}`);
@@ -113,4 +165,13 @@ function parseAmount(raw: string): number | null {
   const v = Number(s);
   if (!isNaN(v) && v > 0) return Math.round(v);
   return null;
+}
+
+/** 삼성카드 날짜 형식(YYYYMMDD) → YYYY-MM-DD */
+function samsungDate(raw: string): string | null {
+  const m = raw.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }

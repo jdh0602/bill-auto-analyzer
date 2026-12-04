@@ -41,9 +41,10 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
         continue;
       }
 
-      // 삼성카드 열: 이용일, 이용구분, 가맹점, 이용금액, ...
-      const parts = splitRow(line);
-      if (parts.length < 3) {
+      // 삼성카드 열(빈 필드 포함): 이용일(0), 이용구분(1), 가맹점(2), 이용금액(3),
+      // 총할부금액(4), 이용혜택(5), 혜택금액(6), 개월(7), 회차(8), 원금(9), ...
+      const parts = splitRowAll(line);
+      if (parts.length < 10) {
         errors.push(`${i + 1}행: 형식이 맞지 않습니다 → ${line}`);
         continue;
       }
@@ -59,12 +60,11 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
       // 가맹점 → 항목
       const description = parts[2]?.trim() || '항목 없음';
 
-      // 이용금액 → 금액
-      const amountRaw = parts[3];
+      // 원금(parts[9])만 사용, 0/빈값이면 건 제외
+      const amountRaw = parts[9];
       const amount = parseAmount(amountRaw);
       if (!amount || amount <= 0) {
-        errors.push(`${i + 1}행: 금액을 읽을 수 없습니다 → ${amountRaw}`);
-        continue;
+        continue; // 원금 0원(포인트 결제 등)이면 거래 제외
       }
 
       transactions.push({
@@ -118,8 +118,8 @@ export function parseTextInput(text: string): { transactions: Transaction[]; err
   return { transactions, errors };
 }
 
-/** 행을 쉼표/탭으로 분리 (큰따옴표 안 구분자는 보존) */
-function splitRow(line: string): string[] {
+/** 행을 쉼표/탭으로 분리 (큰따옴표 안 구분자는 보존, 빈 필드도 유지) */
+function splitRowAll(line: string): string[] {
   const result: string[] = [];
   let current = '';
   let inQuote = false;
@@ -134,7 +134,12 @@ function splitRow(line: string): string[] {
     }
   }
   result.push(current.trim());
-  return result.filter((s) => s !== '');
+  return result; // 빈 필드도 그대로 반환
+}
+
+/** 행을 쉼표/탭으로 분리 (큰따옴표 안 구분자는 보존) */
+function splitRow(line: string): string[] {
+  return splitRowAll(line).filter((s) => s !== '');
 }
 
 /** 날짜 파싱: YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD, MM/DD, MM월 DD일, YYYY년 MM월 DD일 등 */
@@ -161,7 +166,7 @@ function parseDate(raw: string): string | null {
 
 /** 금액 파싱: "1,234,567", "123,456원", "$1,200", "1200.00" → 정수 원 */
 function parseAmount(raw: string): number | null {
-  let s = raw.replace(/[원,$]/g, '').replace(/,/g, '').trim();
+  let s = raw.replace(/["']/g, '').replace(/[원,$]/g, '').replace(/,/g, '').trim();
   const v = Number(s);
   if (!isNaN(v) && v > 0) return Math.round(v);
   return null;

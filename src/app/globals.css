@@ -573,3 +573,18 @@ main {
   .input-row-3 { grid-template-columns: 1fr; }
   .proj-break-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* AI 분류 상태 표시 */
+.ai-loading {
+  display: block;
+  font-size: 11px;
+  color: var(--accent);
+  margin-top: 4px;
+  font-weight: 500;
+}
+.ai-error {
+  display: block;
+  font-size: 11px;
+  color: var(--danger);
+  margin-top: 4px;
+}

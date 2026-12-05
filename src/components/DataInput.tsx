@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Transaction } from '@/lib/types';
 import { parseTextInput } from '@/lib/parse';
+import { classifyTransaction } from '@/lib/ai';
 
 type InputTab = 'one-time' | 'installment' | 'subscription';
 
@@ -45,6 +46,31 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
   const [installMonths, setInstallMonths] = useState('3');
   const [installTotal, setInstallTotal] = useState('');
   const [subDay, setSubDay] = useState('15');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(false);
+  const descRef = useRef('');
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 항목 입력 시 AI 자동 분류 (디바운스 500ms)
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (!desc.trim() || tab === 'installment' || tab === 'subscription') return;
+
+    debounceRef.current = setTimeout(async () => {
+      setAiLoading(true);
+      setAiError(false);
+      try {
+        const cat = await classifyTransaction(desc.trim(), Number(amount) || 0, date);
+        if (cat !== category) {
+          setCategory(cat);
+        }
+      } catch {
+        setAiError(true);
+      } finally {
+        setAiLoading(false);
+      }
+    }, 500);
+  }, [desc, amount, date, tab]);
 
   const handleAdd = useCallback(() => {
     const amt = Number(amount);
@@ -107,7 +133,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
     setInstallTotal('');
   }, [tab, desc, amount, date, category, note, installMonths, installTotal, subDay, onAdd]);
 
-  const handlePaste = useCallback(() => {
+  const handlePaste = useCallback(async () => {
     const el = document.getElementById('paste-area') as HTMLTextAreaElement | null;
     const text = el?.value ?? '';
     if (!text.trim()) return;
@@ -116,20 +142,48 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       alert(errors.join('\n') || '읽을 수 있는 거래가 없습니다.');
       return;
     }
+    // 붙여넣기 거래도 AI로 분류
+    if (transactions.length > 0 && transactions[0].description) {
+      setAiLoading(true);
+      try {
+        for (const tx of transactions) {
+          if (tx.description) {
+            tx.category = await classifyTransaction(tx.description, tx.amount, tx.date);
+          }
+        }
+      } catch {
+        // AI 실패해도 기존 분류 유지
+      } finally {
+        setAiLoading(false);
+      }
+    }
     onPaste(transactions);
   }, [onPaste]);
 
-  const handleFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       const text = ev.target?.result as string;
       if (!text) return;
       const lines = text.split(/\r?\n/).filter(Boolean);
       if (lines.length > 1 && lines.some((l) => l.includes(','))) {
         const { transactions, errors } = parseTextInput(text);
         if (transactions.length > 0) {
+          // CSV 거래도 AI로 분류
+          setAiLoading(true);
+          try {
+            for (const tx of transactions) {
+              if (tx.description) {
+                tx.category = await classifyTransaction(tx.description, tx.amount, tx.date);
+              }
+            }
+          } catch {
+            // AI 실패해도 기존 분류 유지
+          } finally {
+            setAiLoading(false);
+          }
           onFile(transactions);
         } else {
           alert(errors.join('\n') || 'CSV를 해석할 수 없습니다.');
@@ -204,6 +258,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                   className="input-field input-cat"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
+                  disabled={aiLoading && !aiError}
                 >
                   {DEFAULT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -212,6 +267,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                   ))}
                   <option value="기타">기타</option>
                 </select>
+                {aiLoading && !aiError && <span className="ai-loading">AI 분류 중...</span>}
+                {aiError && <span className="ai-error">AI 분류 실패 (수동 선택)</span>}
               </div>
             </div>
             <div className="input-row">
@@ -278,6 +335,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                   className="input-field input-cat"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
+                  disabled={aiLoading && !aiError}
                 >
                   {DEFAULT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -285,6 +343,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                     </option>
                   ))}
                 </select>
+                {aiLoading && !aiError && <span className="ai-loading">AI 분류 중...</span>}
+                {aiError && <span className="ai-error">AI 분류 실패 (수동 선택)</span>}
               </div>
               <div>
                 <label className="input-label">메모</label>
@@ -357,6 +417,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                   className="input-field input-cat"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
+                  disabled={aiLoading && !aiError}
                 >
                   {DEFAULT_CATEGORIES.map((c) => (
                     <option key={c} value={c}>
@@ -365,6 +426,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                   ))}
                   <option value="구독">구독</option>
                 </select>
+                {aiLoading && !aiError && <span className="ai-loading">AI 분류 중...</span>}
+                {aiError && <span className="ai-error">AI 분류 실패 (수동 선택)</span>}
               </div>
               <div>
                 <label className="input-label">메모</label>

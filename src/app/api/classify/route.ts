@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/solar-1-mini-chat/completion';
+const SOLAR_API_URL = 'https://api.upstage.ai/v1/solar-1-mini-chat/completions';
 
 const CATEGORIES = [
   '식비',

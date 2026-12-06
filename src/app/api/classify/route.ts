@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/solar-1-mini-chat/completions';
+const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
 
 const CATEGORIES = [
   '식비',
@@ -48,13 +48,14 @@ export async function POST(request: NextRequest) {
         'Authorization': `Bearer ${SOLAR_API_KEY}`,
       },
       body: JSON.stringify({
+        model: 'solar-pro-4',
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userMessage },
+          {
+            role: 'user',
+            content: `${userMessage} 카테고리: ${CATEGORIES.join(', ')}`,
+          },
         ],
-        model: 'solar-1-mini-chat',
-        max_tokens: 10,
-        temperature: 0.1,
+        reasoning_effort: 'medium',
       }),
     });
 

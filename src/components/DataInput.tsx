@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Transaction } from '@/lib/types';
 import { parseTextInput } from '@/lib/parse';
-import { classifyTransactions } from '@/lib/ai';
+import { classifyTransaction, classifyTransactions } from '@/lib/ai';
 
 type InputTab = 'one-time' | 'installment' | 'subscription';
 
@@ -60,7 +60,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       setAiLoading(true);
       setAiError(false);
       try {
-        const cat = await classifyTransactions(desc.trim(), Number(amount) || 0, date);
+        const cat = await classifyTransaction(desc.trim(), Number(amount) || 0, date);
         if (cat !== category) {
           setCategory(cat);
         }
@@ -142,13 +142,15 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       alert(errors.join('\n') || '읽을 수 있는 거래가 없습니다.');
       return;
     }
-    // 붙여넣기 거래도 AI로 분류
+    // 붙여넣기 거래도 AI로 분류 (병렬)
     if (transactions.length > 0 && transactions[0].description) {
       setAiLoading(true);
       try {
+        const categories = await classifyTransactions(transactions);
         for (const tx of transactions) {
-          if (tx.description) {
-            tx.category = await classifyTransactions(tx.description, tx.amount, tx.date);
+          const id = `${tx.date}-${tx.description}-${tx.amount}`;
+          if (categories[id]) {
+            tx.category = categories[id] as string;
           }
         }
       } catch {
@@ -171,12 +173,14 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       if (lines.length > 1 && lines.some((l) => l.includes(','))) {
         const { transactions, errors } = parseTextInput(text);
         if (transactions.length > 0) {
-          // CSV 거래도 AI로 분류
+          // CSV 거래도 AI로 분류 (병렬)
           setAiLoading(true);
           try {
+            const categories = await classifyTransactions(transactions);
             for (const tx of transactions) {
-              if (tx.description) {
-                tx.category = await classifyTransactions(tx.description, tx.amount, tx.date);
+              const id = `${tx.date}-${tx.description}-${tx.amount}`;
+              if (categories[id]) {
+                tx.category = categories[id] as string;
               }
             }
           } catch {

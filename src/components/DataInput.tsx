@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Transaction } from '@/lib/types';
 import { parseTextInput } from '@/lib/parse';
-import { classifyTransaction } from '@/lib/ai';
+import { classifyTransactions } from '@/lib/ai';
 
 type InputTab = 'one-time' | 'installment' | 'subscription';
 
@@ -60,7 +60,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       setAiLoading(true);
       setAiError(false);
       try {
-        const cat = await classifyTransaction(desc.trim(), Number(amount) || 0, date);
+        const cat = await classifyTransactions(desc.trim(), Number(amount) || 0, date);
         if (cat !== category) {
           setCategory(cat);
         }
@@ -148,7 +148,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       try {
         for (const tx of transactions) {
           if (tx.description) {
-            tx.category = await classifyTransaction(tx.description, tx.amount, tx.date);
+            tx.category = await classifyTransactions(tx.description, tx.amount, tx.date);
           }
         }
       } catch {
@@ -176,7 +176,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           try {
             for (const tx of transactions) {
               if (tx.description) {
-                tx.category = await classifyTransaction(tx.description, tx.amount, tx.date);
+                tx.category = await classifyTransactions(tx.description, tx.amount, tx.date);
               }
             }
           } catch {

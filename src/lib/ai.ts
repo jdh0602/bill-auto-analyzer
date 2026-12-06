@@ -61,10 +61,12 @@ export async function classifyTransaction(
 /** 여러 거래를 한 번에 분류 (병렬 처리, 동시 요청 제한) */
 export async function classifyTransactions(transactions: Pick<Transaction, 'description' | 'amount' | 'date'>[]): Promise<Record<string, string>> {
   const results: Record<string, string> = {};
-  const concurrencyLimit = 10;
+  const concurrencyLimit = 10; // 동시 요청 수 제한
 
+  // 설명 있는 거래만 필터링
   const validTs = transactions.filter(tx => tx.description);
 
+  // 배치로 처리
   for (let i = 0; i < validTs.length; i += concurrencyLimit) {
     const batch = validTs.slice(i, i + concurrencyLimit);
     const batchResults = await Promise.all(

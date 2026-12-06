@@ -27,9 +27,30 @@ const MERGED_CATEGORIES: Record<string, string> = {
 export async function classifyTransaction(
   description: string,
   amount: number,
-  date: string
+  date: string,
+  timeout: number = 30000  // ← 기본 30초 타임아웃
 ): Promise<string> {
-  if (!description) return '기타';
+  ...
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  
+  const response = await fetch(CLASSIFY_API_URL, {
+    ...
+    signal: controller.signal,  // ← 타임아웃 신호 연결
+  });
+  
+  clearTimeout(timeoutId);  // ← 정상 응답 받으면 타이머 해제
+  
+  ...
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      console.warn('Classification timed out');  // ← 타임아웃 로그
+    } else {
+      console.error('Classification failed:', error);
+    }
+    return '기타';
+  }
+}
 
   try {
     const response = await fetch(CLASSIFY_API_URL, {

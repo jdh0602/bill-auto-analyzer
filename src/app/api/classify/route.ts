@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/solar-1-mini-chat/completion';
+const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
 
 const CATEGORIES = [
   '식비',
@@ -20,12 +20,6 @@ const CATEGORIES = [
   '기타',
 ];
 
-const SYSTEM_PROMPT = `당신은 지출 내역을 카테고리로 분류하는 도우미입니다.
-다음 거래를 보고 아래 카테고리 중 하나로만 분류하세요.
-답변은 카테고리명 한 줄로만 작성하세요. 다른 설명은 하지 마세요.
-
-카테고리: ${CATEGORIES.join(', ')}`;
-
 export async function POST(request: NextRequest) {
   if (!SOLAR_API_KEY) {
     return NextResponse.json({ error: 'Solar API key not configured' }, { status: 500 });
@@ -39,7 +33,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    const userMessage = `거래: "${description}", ${Number(amount).toLocaleString()}원, ${date}\n카테고리:`;
+    const userMessage = `거래: "${description}", ${Number(amount).toLocaleString()}원, ${date}\n카테고리: ${CATEGORIES.join(', ')}`;
+    const prompt = `${userMessage}\n카테고리만 답변하세요.`;
+
+    console.log('Prompt:', prompt);
 
     const response = await fetch(SOLAR_API_URL, {
       method: 'POST',
@@ -48,22 +45,31 @@ export async function POST(request: NextRequest) {
         'Authorization': `Bearer ${SOLAR_API_KEY}`,
       },
       body: JSON.stringify({
+        model: 'solar-pro-4',
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userMessage },
+          {
+            role: 'user',
+            content: prompt,
+          },
         ],
-        model: 'solar-1-mini-chat',
-        max_tokens: 10,
-        temperature: 0.1,
+        reasoning_effort: 'medium',
       }),
     });
 
-    if (!response.ok) {
-      throw new Error(`Solar API error: ${response.status}`);
-    }
+    console.log('Solar API status:', response.status);
 
     const data = await response.json();
-    let category = data.choices?.[0]?.message?.content?.trim() || '';
+    console.log('Solar API response:', JSON.stringify(data, null, 2));
+
+    let category = '';
+    if (data.choices && data.choices[0] && data.choices[0].message) {
+      category = data.choices[0].message.content?.trim() || '';
+    } else {
+      console.log('Unexpected response structure:', JSON.stringify(data));
+    }
+
+    console.log('Extracted category:', category);
+    console.log('Category in list:', CATEGORIES.includes(category));
 
     if (!CATEGORIES.includes(category)) {
       category = '기타';

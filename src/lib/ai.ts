@@ -3,11 +3,11 @@ import { Transaction } from './types';
 const CLASSIFY_API_URL = '/api/classify';
 
 const CATEGORIES = [
-  '식비',
+  '식비',       // 식당 포함 (통합)
   '배달',
   '패스트푸드',
-  '식당',
   '카페',
+  '편의점',    // 새로 추가
   '구독',
   '통신',
   '교통',
@@ -18,6 +18,11 @@ const CATEGORIES = [
   '해외결제',
   '기타',
 ];
+
+// AI가 '식당'으로 분류하면 '식비'로 통합
+const MERGED_CATEGORIES: Record<string, string> = {
+  '식당': '식비',
+};
 
 export async function classifyTransaction(
   description: string,
@@ -46,6 +51,11 @@ export async function classifyTransaction(
     const data = await response.json();
     let category = data.category || '';
 
+    // 통합 카테고리 적용
+    if (MERGED_CATEGORIES[category]) {
+      category = MERGED_CATEGORIES[category];
+    }
+
     if (!CATEGORIES.includes(category)) {
       console.warn(`API returned unknown category: "${category}", defaulting to 기타`);
       category = '기타';
@@ -58,30 +68,60 @@ export async function classifyTransaction(
   }
 }
 
-/** 여러 거래를 한 번에 분류 (병렬 처리, 동시 요청 제한) */
-export async function classifyTransactions(transactions: Pick<Transaction, 'description' | 'amount' | 'date'>[]): Promise<Record<string, string>> {
+/** 여러 거래를 한 번에 분류 (동적 배치, 항상 concurrencyLimit개 동시 처리)
+ * @param onProgress 진행률 콜백 (완료된 개수 / 전체 개수)
+ */
+export async function classifyTransactions(
+  transactions: Pick<Transaction, 'description' | 'amount' | 'date'>[],
+  onProgress?: (done: number, total: number) => void
+): Promise<Record<string, string>> {
   const results: Record<string, string> = {};
-  const concurrencyLimit = 10; // 동시 요청 수 제한
+  const concurrencyLimit = 10;
 
-  // 설명 있는 거래만 필터링
   const validTs = transactions.filter(tx => tx.description);
+  const total = validTs.length;
+  const ids = validTs.map(tx => `${tx.date}-${tx.description}-${tx.amount}`);
+  let done = 0;
 
-  // 배치로 처리
-  for (let i = 0; i < validTs.length; i += concurrencyLimit) {
-    const batch = validTs.slice(i, i + concurrencyLimit);
-    const batchResults = await Promise.all(
-      batch.map(async (tx) => {
-        const id = `${tx.date}-${tx.description}-${tx.amount}`;
-        try {
-          const category = await classifyTransaction(tx.description, tx.amount, tx.date);
-          return { id, category };
-        } catch {
-          return { id, category: '기타' };
-        }
-      })
-    );
-    for (const { id, category } of batchResults) {
-      results[id] = category;
+  let index = 0;
+  let runningCount = 0;
+  let release: (() => void) | undefined;
+  let waitPromise: Promise<void>;
+
+  function waitForSlot(): Promise<void> {
+    if (runningCount < concurrencyLimit) return Promise.resolve();
+    waitPromise = new Promise<void>(r => { release = r; });
+    return waitPromise;
+  }
+
+  while (index < validTs.length || runningCount > 0) {
+    // 처리 가능한 슬롯이 있으면 거래 추가
+    while (index < validTs.length && runningCount < concurrencyLimit) {
+      const tx = validTs[index];
+      const id = ids[index];
+      runningCount++;
+      classifyTransaction(tx.description, tx.amount, tx.date)
+        .then(category => {
+          results[id] = category;
+        })
+        .catch(() => {
+          results[id] = '기타';
+        })
+        .finally(() => {
+          done++;
+          if (onProgress) onProgress(done, total);
+          runningCount--;
+          if (release) {
+            release();
+            release = undefined;
+          }
+        });
+      index++;
+    }
+
+    // 슬롯 풀릴 때까지 대기
+    if (runningCount >= concurrencyLimit) {
+      await waitForSlot();
     }
   }
 

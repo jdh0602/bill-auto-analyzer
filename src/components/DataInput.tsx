@@ -48,6 +48,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
   const [subDay, setSubDay] = useState('15');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(false);
+  const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
   const descRef = useRef('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -145,8 +146,11 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
     // 붙여넣기 거래도 AI로 분류 (병렬)
     if (transactions.length > 0 && transactions[0].description) {
       setAiLoading(true);
+      setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
       try {
-        const categories = await classifyTransactions(transactions);
+        const categories = await classifyTransactions(transactions, (done, total) => {
+          setAiProgress({ done, total });
+        });
         for (const tx of transactions) {
           const id = `${tx.date}-${tx.description}-${tx.amount}`;
           if (categories[id]) {
@@ -157,6 +161,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         // AI 실패해도 기존 분류 유지
       } finally {
         setAiLoading(false);
+        setAiProgress(null);
       }
     }
     onPaste(transactions);
@@ -175,8 +180,11 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         if (transactions.length > 0) {
           // CSV 거래도 AI로 분류 (병렬)
           setAiLoading(true);
+          setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
           try {
-            const categories = await classifyTransactions(transactions);
+            const categories = await classifyTransactions(transactions, (done, total) => {
+              setAiProgress({ done, total });
+            });
             for (const tx of transactions) {
               const id = `${tx.date}-${tx.description}-${tx.amount}`;
               if (categories[id]) {
@@ -187,6 +195,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
             // AI 실패해도 기존 분류 유지
           } finally {
             setAiLoading(false);
+            setAiProgress(null);
           }
           onFile(transactions);
         } else {
@@ -486,6 +495,21 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           </span>
         </div>
       </div>
+
+      {/* AI 분류 진행도 */}
+      {aiProgress && (
+        <div className="progress-section">
+          <div className="progress-bar-bg">
+            <div
+              className="progress-bar-fill"
+              style={{ width: `${(aiProgress.done / aiProgress.total) * 100}%` }}
+            />
+          </div>
+          <div className="progress-text">
+            AI 분류 중... {aiProgress.done} / {aiProgress.total}건
+          </div>
+        </div>
+      )}
     </div>
   );
 }

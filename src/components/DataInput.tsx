@@ -19,10 +19,8 @@ const DEFAULT_CATEGORIES = [
   '식비',
   '배달',
   '패스트푸드',
-  '식당',
   '카페',
-  '편의점',
-  '구독',
+  '편의점',  // 편의점 추가
   '통신',
   '교통',
   '의료',
@@ -62,9 +60,13 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       setAiLoading(true);
       setAiError(false);
       try {
-        const cat = await classifyTransaction(desc.trim(), Number(amount) || 0, date);
-        if (cat !== category) {
-          setCategory(cat);
+        const result = await classifyTransaction(desc.trim(), Number(amount) || 0, date);
+        if (result.category !== category) {
+          setCategory(result.category);
+          // 유형이 subscription이면 tabs에서도 반영
+          if (result.type === 'subscription') {
+            setTab('subscription');
+          }
         }
       } catch {
         setAiError(true);
@@ -149,13 +151,15 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       setAiLoading(true);
       setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
       try {
-        const categories = await classifyTransactions(transactions, (done, total) => {
+        const results = await classifyTransactions(transactions, (done, total) => {
           setAiProgress({ done, total });
         });
         for (const tx of transactions) {
           const id = `${tx.date}-${tx.description}-${tx.amount}`;
-          if (categories[id]) {
-            tx.category = categories[id] as string;
+          const result = results.get(id);
+          if (result) {
+            tx.category = result.category;
+            tx.type = result.type;
           }
         }
       } catch {
@@ -183,13 +187,15 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           setAiLoading(true);
           setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
           try {
-            const categories = await classifyTransactions(transactions, (done, total) => {
+            const results = await classifyTransactions(transactions, (done, total) => {
               setAiProgress({ done, total });
             });
             for (const tx of transactions) {
               const id = `${tx.date}-${tx.description}-${tx.amount}`;
-              if (categories[id]) {
-                tx.category = categories[id] as string;
+              const result = results.get(id);
+              if (result) {
+                tx.category = result.category;
+                tx.type = result.type;
               }
             }
           } catch {

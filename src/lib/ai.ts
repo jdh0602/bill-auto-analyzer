@@ -7,8 +7,7 @@ const CATEGORIES = [
   '배달',
   '패스트푸드',
   '카페',
-  '편의점',    // 새로 추가
-  '구독',
+  '편의점',
   '통신',
   '교통',
   '의료',
@@ -28,8 +27,8 @@ export async function classifyTransaction(
   description: string,
   amount: number,
   date: string
-): Promise<string> {
-  if (!description) return '기타';
+): Promise<{ category: string; type: 'one-time' | 'installment' | 'subscription' }> {
+  if (!description) return { category: '기타', type: 'one-time' };
 
   try {
     const response = await fetch(CLASSIFY_API_URL, {
@@ -50,6 +49,7 @@ export async function classifyTransaction(
 
     const data = await response.json();
     let category = data.category || '';
+    let type: 'one-time' | 'installment' | 'subscription' = data.type || 'one-time';
 
     // 통합 카테고리 적용
     if (MERGED_CATEGORIES[category]) {
@@ -61,10 +61,10 @@ export async function classifyTransaction(
       category = '기타';
     }
 
-    return category;
+    return { category, type };
   } catch (error) {
     console.error('Classification failed:', error);
-    return '기타';
+    return { category: '기타', type: 'one-time' };
   }
 }
 
@@ -72,8 +72,8 @@ export async function classifyTransaction(
 export async function classifyTransactions(
   transactions: Pick<Transaction, 'description' | 'amount' | 'date'>[],
   onProgress?: (done: number, total: number) => void
-): Promise<Record<string, string>> {
-  const results: Record<string, string> = {};
+): Promise<Map<string, { category: string; type: 'one-time' | 'installment' | 'subscription' }>> {
+  const results = new Map<string, { category: string; type: 'one-time' | 'installment' | 'subscription' }>();
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
@@ -84,10 +84,10 @@ export async function classifyTransactions(
   const promises = validTs.map(async (tx, index) => {
     const id = ids[index];
     try {
-      const category = await classifyTransaction(tx.description, tx.amount, tx.date);
-      results[id] = category;
+      const result = await classifyTransaction(tx.description, tx.amount, tx.date);
+      results.set(id, result);
     } catch {
-      results[id] = '기타';
+      results.set(id, { category: '기타', type: 'one-time' });
     }
     // 요청 완료마다 진행률 업데이트
     done++;

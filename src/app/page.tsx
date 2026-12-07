@@ -10,6 +10,7 @@ import TransactionList from '@/components/TransactionList';
 import CategorySummaryComponent from '@/components/CategorySummary';
 import MonthProjectionComponent from '@/components/MonthProjection';
 import DataInput from '@/components/DataInput';
+import EditTransactionModal from '@/components/EditTransactionModal';
 
 const DEFAULT_CATEGORIES: Record<string, string> = {
   '식비': '#EF4444',
@@ -89,6 +90,7 @@ export default function Home() {
   const [projectionMode, setProjectionMode] = useState<ProjectionMode>('daily-average');
   const [chartMode, setChartMode] = useState<Mode>('full');
   const [tab, setTab] = useState<'all' | 'installments' | 'subscriptions' | 'one-time'>('all');
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
 
   // 데모 데이터 초기화
@@ -167,6 +169,20 @@ export default function Home() {
     setTransactions(prev => prev.filter(t => t.id !== id));
   }, [transactions]);
 
+  const handleEdit = useCallback((tx: Transaction) => {
+    setEditingTx(tx);
+  }, []);
+
+  const handleEditClose = useCallback(() => {
+    setEditingTx(null);
+  }, []);
+
+  const handleEditSave = useCallback((updatedTx: Transaction) => {
+    replaceTransactions(transactions.map(t => t.id === updatedTx.id ? updatedTx : t));
+    setTransactions(prev => prev.map(t => t.id === updatedTx.id ? updatedTx : t));
+    setEditingTx(null);
+  }, [transactions]);
+
   const handleCategoryUpdate = useCallback((cat: string, color: string) => {
     updateCategory(cat, color);
     setCategories(prev => ({ ...prev, [cat]: color }));
@@ -218,6 +234,7 @@ export default function Home() {
             activeTab={tab}
             onTabChange={setTab}
             onDelete={handleDelete}
+            onEdit={handleEdit}
           />
           <DataInput
             currentMonth={month}
@@ -242,6 +259,14 @@ export default function Home() {
           />
         </div>
       </div>
+
+      {editingTx && (
+        <EditTransactionModal
+          tx={editingTx}
+          onClose={handleEditClose}
+          onSave={handleEditSave}
+        />
+      )}
 
       <footer className="page-footer">
         <p className="footer-note">데이터는 브라우저 IndexedDB에 저장됩니다.</p>

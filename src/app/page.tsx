@@ -109,6 +109,14 @@ export default function Home() {
   // 첫 로딩: IndexedDB에서 불러오거나 데모
   useEffect(() => {
     let cancelled = false;
+
+    // 거래 데이터에서 가장 최근 날짜 기준으로 월 추출
+    const deriveMonthFromTx = (txs: Transaction[]): string => {
+      if (txs.length === 0) return '';
+      const sorted = [...txs].sort((a, b) => b.date.localeCompare(a.date));
+      return sorted[0].date.slice(0, 7);
+    };
+
     const setCurrentMonth = () => {
       if (!cancelled && month === '') {
         const d = new Date();
@@ -121,8 +129,15 @@ export default function Home() {
       if (data && data.transactions && data.transactions.length > 0) {
         setTransactions(data.transactions);
         if (data.categories) setCategories(data.categories);
-        if (data.month) { setMonthState(data.month); }
-        else { setCurrentMonth(); }
+        // 저장된 month 대신 실제 거래 날짜 기준으로 month 설정
+        const derivedMonth = deriveMonthFromTx(data.transactions);
+        if (derivedMonth) {
+          setMonthState(derivedMonth);
+        } else if (data.month) {
+          setMonthState(data.month);
+        } else {
+          setCurrentMonth();
+        }
       } else {
         initDemo();
         setCurrentMonth();
@@ -182,6 +197,13 @@ export default function Home() {
     setTransactions(prev => prev.map(t => t.id === updatedTx.id ? updatedTx : t));
     setEditingTx(null);
   }, [transactions]);
+
+  const handleClearAll = useCallback(() => {
+    if (confirm('정말 모든 데이터를 삭제하시겠습니까?')) {
+      replaceTransactions([]);
+      setTransactions([]);
+    }
+  }, []);
 
   const handleCategoryUpdate = useCallback((cat: string, color: string) => {
     updateCategory(cat, color);
@@ -271,6 +293,7 @@ export default function Home() {
       <footer className="page-footer">
         <p className="footer-note">데이터는 브라우저 IndexedDB에 저장됩니다.</p>
         <button className="sample-btn" onClick={initDemo}>샘플 데이터 다시 넣기</button>
+        <button className="danger-btn" onClick={handleClearAll}>모든 데이터 삭제</button>
       </footer>
     </div>
   );

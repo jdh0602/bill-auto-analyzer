@@ -724,3 +724,16 @@ main {
 }
 .modal-save:hover { opacity: 0.9; }
 .modal-save:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.danger-btn {
+  margin-left: 8px;
+  padding: 7px 14px;
+  background: var(--danger);
+  color: white;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.danger-btn:hover { opacity: 0.9; }

@@ -94,7 +94,7 @@ export default function TransactionList({
                   style={{ cursor: 'pointer' }}
                   onClick={() => onEdit?.(t)}
                 >
-                  <td className="tx-date">{t.date.slice(5)}</td>
+                  <td className="tx-date">{t.date.slice(0, 4)}년 {t.date.slice(5, 7)}월 {t.date.slice(8, 10)}일</td>
                   <td className="tx-desc" title={t.description}>
                     <span className="tx-desc-text">{t.description}</span>
                     {t.note ? <span className="tx-note">{t.note}</span> : null}
@@ -122,7 +122,7 @@ export default function TransactionList({
                     {onDelete ? (
                       <button
                         className="tx-del-btn"
-                        onClick={() => onDelete(t.id)}
+                        onClick={(e) => { e.stopPropagation(); onDelete(t.id); }}
                         title="삭제"
                       >
                         ×

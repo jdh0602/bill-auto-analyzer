@@ -27,15 +27,11 @@ const MERGED_CATEGORIES: Record<string, string> = {
 export async function classifyTransaction(
   description: string,
   amount: number,
-  date: string,
-  timeout: number = 30000
+  date: string
 ): Promise<string> {
   if (!description) return '기타';
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
     const response = await fetch(CLASSIFY_API_URL, {
       method: 'POST',
       headers: {
@@ -46,10 +42,7 @@ export async function classifyTransaction(
         amount,
         date,
       }),
-      signal: controller.signal,
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       throw new Error(`API error: ${response.status}`);
@@ -70,11 +63,7 @@ export async function classifyTransaction(
 
     return category;
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      console.warn('Classification timed out');
-    } else {
-      console.error('Classification failed:', error);
-    }
+    console.error('Classification failed:', error);
     return '기타';
   }
 }
@@ -87,7 +76,7 @@ export async function classifyTransactions(
   onProgress?: (done: number, total: number) => void
 ): Promise<Record<string, string>> {
   const results: Record<string, string> = {};
-  const concurrencyLimit = 5;
+  const concurrencyLimit = 10;
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
@@ -131,9 +120,9 @@ export async function classifyTransactions(
     }
 
     // 슬롯 풀릴 때까지 대기
- //   if (runningCount >= concurrencyLimit) {
-  //    await waitForSlot();
- //   }
+    if (runningCount >= concurrencyLimit) {
+      await waitForSlot();
+    }
   }
 
   return results;

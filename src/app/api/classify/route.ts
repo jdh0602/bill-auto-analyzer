@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
         'Authorization': `Bearer ${SOLAR_API_KEY}`,
       },
       body: JSON.stringify({
-        model: 'solar-mini-4',
+        model: 'solar-mini-4-5',
         messages: [
           {
             role: 'user',

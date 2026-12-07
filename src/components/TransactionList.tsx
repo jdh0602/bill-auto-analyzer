@@ -11,6 +11,7 @@ interface TransactionListProps {
   activeTab?: ActiveTab;
   onTabChange?: (tab: ActiveTab) => void;
   onDelete?: (id: string) => void;
+  onEdit?: (tx: Transaction) => void;
 }
 
 const tabs: Array<{ key: ActiveTab; label: string }> = [
@@ -26,6 +27,7 @@ export default function TransactionList({
   activeTab = 'all',
   onTabChange,
   onDelete,
+  onEdit,
 }: TransactionListProps) {
   const filtered =
     activeTab === 'all'
@@ -89,6 +91,8 @@ export default function TransactionList({
                       ? 'tx-special'
                       : ''
                   }
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => onEdit?.(t)}
                 >
                   <td className="tx-date">{t.date.slice(5)}</td>
                   <td className="tx-desc" title={t.description}>

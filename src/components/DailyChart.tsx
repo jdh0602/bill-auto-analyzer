@@ -4,7 +4,9 @@ import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
+  BarController,
   BarElement,
+  LineController,
   LineElement,
   PointElement,
   Title,
@@ -18,7 +20,7 @@ import { Transaction } from '@/lib/types';
 import { dailyAggregates, daysInMonth, daysPassed } from '@/lib/stats';
 import { formatNumber } from '@/lib/format';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarController, BarElement, LineController, LineElement, PointElement, Title, Tooltip, Legend);
 
 interface DailyChartProps {
   month: string;

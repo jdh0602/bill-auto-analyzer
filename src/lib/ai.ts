@@ -87,7 +87,7 @@ export async function classifyTransactions(
   onProgress?: (done: number, total: number) => void
 ): Promise<Record<string, string>> {
   const results: Record<string, string> = {};
-  const concurrencyLimit = 10;
+  const concurrencyLimit = 5;
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;

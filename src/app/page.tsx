@@ -154,6 +154,10 @@ export default function Home() {
   }, []);
 
   const monthTransactions = transactionsInMonth(transactions, month);
+  console.log('[MonthDebug] month:', month, 'filtered count:', monthTransactions.length, 'total tx:', transactions.length);
+  if (monthTransactions.length > 0) {
+    console.log('[MonthDebug] sample dates:', monthTransactions.slice(0, 3).map(t => t.date));
+  }
   const total = monthTransactions.reduce((s, t) => s + t.amount, 0);
   const passed = daysPassed(month, todayDay);
   const projection = computeProjection(transactions, month, categories, projectionMode, todayStr);
@@ -211,6 +215,7 @@ export default function Home() {
   }, []);
 
   const handleMonthChange = useCallback((newMonth: string) => {
+    console.log('[MonthDebug] handleMonthChange:', newMonth);
     setMonthState(newMonth);
     setMonth(newMonth);
   }, []);

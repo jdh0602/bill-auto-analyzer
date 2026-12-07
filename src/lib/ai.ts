@@ -78,6 +78,7 @@ export async function classifyTransactions(
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
   const ids = validTs.map(tx => `${tx.date}-${tx.description}-${tx.amount}`);
+  let done = 0;
 
   // 모든 요청 한 번에 spawn
   const promises = validTs.map(async (tx, index) => {
@@ -88,15 +89,13 @@ export async function classifyTransactions(
     } catch {
       results[id] = '기타';
     }
+    // 요청 완료마다 진행률 업데이트
+    done++;
+    if (onProgress) onProgress(done, total);
   });
 
   // 모두 완료될 때까지 대기
   await Promise.all(promises);
-
-  // 진행도 콜백 (완료 후 한 번)
-  if (onProgress) {
-    onProgress(total, total);
-  }
 
   return results;
 }

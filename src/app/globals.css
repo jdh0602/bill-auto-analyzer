@@ -319,6 +319,13 @@ main {
   height: 300px;
 }
 .chart-wrap > div, .chart-wrap canvas { width: 100% !important; height: 100% !important; }
+.chart-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 18px 12px;
+  font-size: 11px;
+  color: var(--text-3);
+}
 .projection-note {
   display: flex;
   justify-content: space-between;

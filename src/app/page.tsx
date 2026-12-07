@@ -6,6 +6,7 @@ import { loadData, saveData, addTransactions, replaceTransactions, updateCategor
 import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
 import { formatMonth, formatNumber, deltaText } from '@/lib/format';
 import CumulativeChart from '@/components/CumulativeChart';
+import DailyChart from '@/components/DailyChart';
 import TransactionList from '@/components/TransactionList';
 import CategorySummaryComponent from '@/components/CategorySummary';
 import MonthProjectionComponent from '@/components/MonthProjection';
@@ -250,6 +251,11 @@ export default function Home() {
           projection={projection}
           todayDay={todayDay}
           onModeChange={setChartMode}
+        />
+        <DailyChart
+          month={month}
+          transactions={transactions}
+          todayDay={todayDay}
         />
       </div>
 

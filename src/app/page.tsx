@@ -237,9 +237,9 @@ export default function Home() {
           <p className="page-sub">월말 예상 · 누적 그래프 · 카테고리 요약</p>
         </div>
         <div className="month-nav">
-          <button className="month-btn" onClick={() => handleMonthChange(prevMonth(month))}>◀</button>
+          <button className="month-btn" onClick={() => { console.log('[MonthDebug] prev clicked, current:', month); handleMonthChange(prevMonth(month)); }}>◀</button>
           <span className="month-label">{monthLabel(month)}</span>
-          <button className="month-btn" onClick={() => handleMonthChange(nextMonth(month))}>▶</button>
+          <button className="month-btn" onClick={() => { console.log('[MonthDebug] next clicked, current:', month); handleMonthChange(nextMonth(month)); }}>▶</button>
         </div>
       </header>
 
@@ -257,7 +257,7 @@ export default function Home() {
         <div className="left-col">
           <TransactionList
             month={month}
-            transactions={transactions}
+            transactions={monthTransactions}
             activeTab={tab}
             onTabChange={setTab}
             onDelete={handleDelete}

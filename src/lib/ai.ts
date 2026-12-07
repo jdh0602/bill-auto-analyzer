@@ -68,61 +68,34 @@ export async function classifyTransaction(
   }
 }
 
-/** 여러 거래를 한 번에 분류 (동적 배치, 항상 concurrencyLimit개 동시 처리)
- * @param onProgress 진행률 콜백 (완료된 개수 / 전체 개수)
- */
+/** 여러 거래를 한 번에 분류 (전체 동시 처리) */
 export async function classifyTransactions(
   transactions: Pick<Transaction, 'description' | 'amount' | 'date'>[],
   onProgress?: (done: number, total: number) => void
 ): Promise<Record<string, string>> {
   const results: Record<string, string> = {};
-  const concurrencyLimit = 10;
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
   const ids = validTs.map(tx => `${tx.date}-${tx.description}-${tx.amount}`);
-  let done = 0;
 
-  let index = 0;
-  let runningCount = 0;
-  let release: (() => void) | undefined;
-  let waitPromise: Promise<void>;
-
-  function waitForSlot(): Promise<void> {
-    if (runningCount < concurrencyLimit) return Promise.resolve();
-    waitPromise = new Promise<void>(r => { release = r; });
-    return waitPromise;
-  }
-
-  while (index < validTs.length || runningCount > 0) {
-    // 처리 가능한 슬롯이 있으면 거래 추가
-    while (index < validTs.length && runningCount < concurrencyLimit) {
-      const tx = validTs[index];
-      const id = ids[index];
-      runningCount++;
-      classifyTransaction(tx.description, tx.amount, tx.date)
-        .then(category => {
-          results[id] = category;
-        })
-        .catch(() => {
-          results[id] = '기타';
-        })
-        .finally(() => {
-          done++;
-          if (onProgress) onProgress(done, total);
-          runningCount--;
-          if (release) {
-            release();
-            release = undefined;
-          }
-        });
-      index++;
+  // 모든 요청 한 번에 spawn
+  const promises = validTs.map(async (tx, index) => {
+    const id = ids[index];
+    try {
+      const category = await classifyTransaction(tx.description, tx.amount, tx.date);
+      results[id] = category;
+    } catch {
+      results[id] = '기타';
     }
+  });
 
-    // 슬롯 풀릴 때까지 대기
-    if (runningCount >= concurrencyLimit) {
-      await waitForSlot();
-    }
+  // 모두 완료될 때까지 대기
+  await Promise.all(promises);
+
+  // 진행도 콜백 (완료 후 한 번)
+  if (onProgress) {
+    onProgress(total, total);
   }
 
   return results;

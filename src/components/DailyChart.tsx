@@ -24,11 +24,12 @@ interface DailyChartProps {
   month: string;
   transactions: Transaction[];
   todayDay: number;
+  currentMonth?: string;
 }
 
-export default function DailyChart({ month, transactions, todayDay }: DailyChartProps) {
+export default function DailyChart({ month, transactions, todayDay, currentMonth }: DailyChartProps) {
   const days = daysInMonth(month);
-  const passed = daysPassed(month, todayDay);
+  const passed = daysPassed(month, todayDay, currentMonth);
   const daily = dailyAggregates(transactions, month);
 
   // 일별 평균

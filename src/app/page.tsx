@@ -161,7 +161,8 @@ export default function Home() {
   }
   const total = monthTransactions.reduce((s, t) => s + t.amount, 0);
   const passed = daysPassed(month, todayDay);
-  const projection = computeProjection(transactions, month, categories, projectionMode, todayStr);
+  const currentMonth = todayStr ? todayStr.slice(0, 7) : '';
+  const projection = computeProjection(transactions, month, categories, projectionMode, todayStr, currentMonth);
   const catSummary = categorySummary(transactions, month, categories);
   const prevTotal = (() => {
     const pm = prevMonth(month);
@@ -251,11 +252,13 @@ export default function Home() {
           projection={projection}
           todayDay={todayDay}
           onModeChange={setChartMode}
+          currentMonth={currentMonth}
         />
         <DailyChart
           month={month}
           transactions={transactions}
           todayDay={todayDay}
+          currentMonth={currentMonth}
         />
       </div>
 

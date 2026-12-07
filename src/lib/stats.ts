@@ -16,11 +16,12 @@ export function daysInMonth(month: string): number {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m, 0).getDate();
 }
-export function daysPassed(month: string, todayDay: number): number {
-  // 해당 월 1일부터 오늘까지 (오늘이 그달이면 오늘 포함)
-  const start = new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1);
-  const diff = todayDay; // 오늘 날짜(일)
-  return Math.max(1, Math.min(diff, daysInMonth(month)));
+export function daysPassed(month: string, todayDay: number, currentMonth?: string): number {
+  // 현재 달이면 오늘까지, 이전 달이면 그 달 전체 일수
+  if (currentMonth && month !== currentMonth) {
+    return daysInMonth(month);
+  }
+  return Math.max(1, todayDay);
 }
 
 /** 월별 거래 필터링 */
@@ -156,6 +157,7 @@ export function computeProjection(
   categories: Record<string, string>,
   mode: ProjectionMode,
   todayStr: string,
+  currentMonth?: string,
 ): MonthProjection {
   // todayStr: YYYY-MM-DD 또는 YYYY-MM 형식. 없으면 구독 예정 계산 불가(0 처리).
   let todayMs: number | null = null;
@@ -198,7 +200,7 @@ export function computeProjection(
   // 변동지출 예상
   let variableEstimate = 0;
   if (mode === 'daily-average') {
-    const passed = daysPassed(month, todayDate.getDate());
+    const passed = daysPassed(month, todayDate.getDate(), currentMonth);
     const remainingDays = Math.max(0, daysInMonth(month) - passed);
     if (passed > 0) {
       const dailyAvg = confirmed / passed;
@@ -212,7 +214,7 @@ export function computeProjection(
     const prevTx = transactionsInMonth(transactions, prevMonth);
     if (prevTx.length > 0) {
       const prevTotal = prevTx.reduce((s, t) => s + t.amount, 0);
-      const remainingDays = Math.max(0, daysInMonth(month) - daysPassed(month, todayDate.getDate()));
+      const remainingDays = Math.max(0, daysInMonth(month) - daysPassed(month, todayDate.getDate(), currentMonth));
       const prevDays = daysInMonth(prevMonth);
       variableEstimate = Math.round((prevTotal / prevDays) * remainingDays);
     }

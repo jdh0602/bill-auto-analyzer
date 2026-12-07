@@ -1,6 +1,4 @@
 'use client';
-// 기존 import (맨 위) 변경
-import 'chart.js/auto';   // ← 추가 (모든 컨트롤러·요소 자동 등록)
 
 import {
   Chart as ChartJS,
@@ -21,19 +19,21 @@ import { Transaction, MonthProjection, Mode } from '@/lib/types';
 import { dailyAggregates, daysInMonth, daysPassed, monthOf } from '@/lib/stats';
 import { formatNumber } from '@/lib/format';
 
+ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend);
 interface CumulativeChartProps {
   month: string;
   transactions: Transaction[];
   projection?: MonthProjection;
   todayDay: number;
   onModeChange?: (mode: Mode) => void;
+  currentMonth?: string;
 }
 
-export default function CumulativeChart({ month, transactions, projection, todayDay, onModeChange }: CumulativeChartProps) {
+export default function CumulativeChart({ month, transactions, projection, todayDay, onModeChange, currentMonth }: CumulativeChartProps) {
   const [mode, setMode] = useState<Mode>('full');
 
   const days = daysInMonth(month);
-  const passed = daysPassed(month, todayDay);
+  const passed = daysPassed(month, todayDay, currentMonth);
   const daily = dailyAggregates(transactions, month);
 
   // 누적 확정 배열

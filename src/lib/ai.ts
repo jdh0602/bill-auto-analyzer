@@ -131,9 +131,9 @@ export async function classifyTransactions(
     }
 
     // 슬롯 풀릴 때까지 대기
-    if (runningCount >= concurrencyLimit) {
-      await waitForSlot();
-    }
+ //   if (runningCount >= concurrencyLimit) {
+  //    await waitForSlot();
+ //   }
   }
 
   return results;

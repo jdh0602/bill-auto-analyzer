@@ -15,7 +15,7 @@ import {
   ChartData,
   ChartOptions,
 } from 'chart.js';
-import { Line, Bar } from 'react-chartjs-2';
+import { Chart } from 'react-chartjs-2';
 import { Transaction } from '@/lib/types';
 import { dailyAggregates, daysInMonth, daysPassed } from '@/lib/stats';
 import { formatNumber } from '@/lib/format';
@@ -136,7 +136,7 @@ export default function DailyChart({ month, transactions, todayDay, currentMonth
         </div>
       </div>
       <div className="chart-wrap">
-        <Line data={data as any} options={options as any} />
+        <Chart type="bar" data={data as any} options={options as any} />
       </div>
       <div className="chart-foot">
         <span>막대: 그날 지출 금액</span>

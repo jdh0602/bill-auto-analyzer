@@ -92,6 +92,7 @@ export default function Home() {
   const [chartMode, setChartMode] = useState<Mode>('full');
   const [tab, setTab] = useState<'all' | 'installments' | 'subscriptions' | 'one-time'>('all');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [selectedCategories, setSelectedSelectedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   // 데모 데이터 초기화
@@ -159,7 +160,10 @@ export default function Home() {
   if (monthTransactions.length > 0) {
     console.log('[MonthDebug] sample dates:', monthTransactions.slice(0, 3).map(t => t.date));
   }
-  const total = monthTransactions.reduce((s, t) => s + t.amount, 0);
+  const categoryFilteredTransactions = selectedCategories.length === 0
+    ? monthTransactions
+    : monthTransactions.filter((t) => selectedCategories.includes(t.category));
+  const total = categoryFilteredTransactions.reduce((s, t) => s + t.amount, 0);
   const passed = daysPassed(month, todayDay);
   const currentMonth = todayStr ? todayStr.slice(0, 7) : '';
   const projection = computeProjection(transactions, month, categories, projectionMode, todayStr, currentMonth);
@@ -248,7 +252,7 @@ export default function Home() {
       <div className="chart-section">
         <CumulativeChart
           month={month}
-          transactions={transactions}
+          transactions={categoryFilteredTransactions}
           projection={projection}
           todayDay={todayDay}
           onModeChange={setChartMode}
@@ -256,7 +260,7 @@ export default function Home() {
         />
         <DailyChart
           month={month}
-          transactions={transactions}
+          transactions={categoryFilteredTransactions}
           todayDay={todayDay}
           currentMonth={currentMonth}
         />
@@ -266,11 +270,13 @@ export default function Home() {
         <div className="left-col">
           <TransactionList
             month={month}
-            transactions={monthTransactions}
+            transactions={categoryFilteredTransactions}
             activeTab={tab}
             onTabChange={setTab}
             onDelete={handleDelete}
             onEdit={handleEdit}
+            selectedCategories={selectedCategories}
+            onCategoryFilter={setSelectedSelectedCategories}
           />
           <DataInput
             currentMonth={month}

@@ -2,7 +2,7 @@
 
 import { Transaction } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 
 type ActiveTab = 'all' | 'installments' | 'subscriptions' | 'one-time';
 
@@ -13,6 +13,7 @@ interface TransactionListProps {
   onTabChange?: (tab: ActiveTab) => void;
   onDelete?: (id: string) => void;
   onEdit?: (tx: Transaction) => void;
+  selectedCategories?: string[];
   onCategoryFilter?: (categories: string[]) => void;
 }
 
@@ -30,10 +31,9 @@ export default function TransactionList({
   onTabChange,
   onDelete,
   onEdit,
+  selectedCategories = [],
   onCategoryFilter,
 }: TransactionListProps) {
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-
   // 고유 카테고리 목록 (거래 데이터에서 추출)
   const categories = useMemo(() => {
     const catSet = new Set<string>();
@@ -42,14 +42,22 @@ export default function TransactionList({
   }, [transactions]);
 
   const toggleCategory = (cat: string) => {
-    setSelectedCategories((prev) => {
-      const next = prev.includes(cat) ? prev.filter((c: string) => c !== cat) : [...prev, cat];
-      if (onCategoryFilter) onCategoryFilter(next);
-      return next;
-    });
+    const next = selectedCategories.includes(cat)
+      ? selectedCategories.filter((c: string) => c !== cat)
+      : [...selectedCategories, cat];
+    if (onCategoryFilter) onCategoryFilter(next);
   };
 
-  // 탭 필터 + 카테고리 필터 적용
+  const toggleAll = () => {
+    const allSelected = selectedCategories.length === categories.length;
+    if (allSelected) {
+      if (onCategoryFilter) onCategoryFilter([]);
+    } else {
+      if (onCategoryFilter) onCategoryFilter(categories);
+    }
+  };
+
+  // 탭 필터 적용 (카테고리 필터는 부모에서 이미 적용됨)
   const filtered =
     activeTab === 'all'
       ? transactions
@@ -57,27 +65,13 @@ export default function TransactionList({
           activeTab === 'installments' ? t.type === 'installment' : t.type === 'subscription'
         );
 
-  const categoryFiltered =
-    selectedCategories.length === 0
-      ? filtered
-      : filtered.filter((t) => selectedCategories.includes(t.category));
-
-  const sorted = [...categoryFiltered].sort((a, b) =>
+  const sorted = [...filtered].sort((a, b) =>
     a.date.localeCompare(b.date) || a.amount - b.amount
   );
 
-  const total = categoryFiltered.reduce((s: number, t: Transaction) => s + t.amount, 0);
+  const total = filtered.reduce((s: number, t: Transaction) => s + t.amount, 0);
 
   const allSelected = selectedCategories.length === categories.length;
-  const toggleAll = () => {
-    if (allSelected) {
-      setSelectedCategories([]);
-      if (onCategoryFilter) onCategoryFilter([]);
-    } else {
-      setSelectedCategories(categories);
-      if (onCategoryFilter) onCategoryFilter(categories);
-    }
-  };
 
   return (
     <div className="tx-card">
@@ -85,7 +79,7 @@ export default function TransactionList({
         <div>
           <h3 className="tx-title">거래 목록</h3>
           <p className="tx-sub">
-            {month} · {categoryFiltered.length}건 · 총 {formatNumber(total)}원
+            {month} · {filtered.length}건 · 총 {formatNumber(total)}원
           </p>
         </div>
         <div className="tx-tabs">

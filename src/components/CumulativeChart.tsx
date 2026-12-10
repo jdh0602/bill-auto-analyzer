@@ -27,7 +27,7 @@ interface CumulativeChartProps {
   todayDay: number;
   onModeChange?: (mode: Mode) => void;
   currentMonth?: string;
-  subscriptionPaymentDates?: Map<string, { name: string; amount: number }>;
+  subscriptionPaymentDates?: Map<string, { name: string; amount: number; isAnnual: boolean }>;
 }
 
 export default function CumulativeChart({
@@ -137,26 +137,48 @@ export default function CumulativeChart({
         tension: 0.25,
         order: 1,
       },
-      // 구독 결제 예정점
+      // 월간 구독 결제 예정점
       ...(subscriptionPaymentDates && Array.from(subscriptionPaymentDates.entries()).length > 0
-        ? [{
-            type: 'line' as const,
-            label: '다가오는 구독 결제',
-            data: Array.from(subscriptionPaymentDates.entries()).map(([date, info]) => {
-              const day = parseInt(date.slice(8, 10), 10);
-              return {
-                x: day,
-                y: 0, // y값은 툴팁용으로만 사용, 실제 위치는 pointRadius로 조절
-              };
-            }),
-            borderColor: 'transparent',
-            backgroundColor: '#F59E0B',
-            pointRadius: 8,
-            pointHoverRadius: 12,
-            pointStyle: 'circle',
-            showLine: false,
-            order: 3,
-          }]
+        ? [
+            // 월간 구독
+            {
+              type: 'line' as const,
+              label: '다가오는 구독 결제',
+              data: Array.from(subscriptionPaymentDates.entries())
+                .filter(([_, info]) => !info.isAnnual)
+                .map(([date, info]) => {
+                  const day = parseInt(date.slice(8, 10), 10);
+                  return { x: day, y: 0 };
+                }),
+              borderColor: 'transparent',
+              backgroundColor: '#F59E0B',
+              pointRadius: 8,
+              pointHoverRadius: 12,
+              pointStyle: 'circle',
+              showLine: false,
+              order: 3,
+            },
+            // 연간 구독 (별도 색상)
+            ...(Array.from(subscriptionPaymentDates.entries()).some(([_, info]) => info.isAnnual)
+              ? [{
+                  type: 'line' as const,
+                  label: '연간 구독 결제',
+                  data: Array.from(subscriptionPaymentDates.entries())
+                    .filter(([_, info]) => info.isAnnual)
+                    .map(([date, info]) => {
+                      const day = parseInt(date.slice(8, 10), 10);
+                      return { x: day, y: 0 };
+                    }),
+                  borderColor: 'transparent',
+                  backgroundColor: '#8B5CF6',
+                  pointRadius: 8,
+                  pointHoverRadius: 12,
+                  pointStyle: 'rect',
+                  showLine: false,
+                  order: 3,
+                }]
+              : []),
+          ]
         : []),
     ],
   };
@@ -184,7 +206,10 @@ export default function CumulativeChart({
         callbacks: {
           title: (items) => {
             const item = items[0];
-            if (item.dataset.label === '다가오는 구독 결제' && typeof item.raw === 'object' && item.raw !== null && 'x' in item.raw) {
+            if (
+              (item.dataset.label === '다가오는 구독 결제' || item.dataset.label === '연간 구독 결제') &&
+              typeof item.raw === 'object' && item.raw !== null && 'x' in item.raw
+            ) {
               const day = (item.raw as { x: number }).x;
               const dateStr = `${month}-${String(day).padStart(2, '0')}`;
               return dateStr;
@@ -193,12 +218,16 @@ export default function CumulativeChart({
             return `${month} ${i + 1}일`;
           },
           label: (ctx) => {
-            if (ctx.dataset.label === '다가오는 구독 결제' && typeof ctx.raw === 'object' && ctx.raw !== null && 'x' in ctx.raw) {
+            if (
+              (ctx.dataset.label === '다가오는 구독 결제' || ctx.dataset.label === '연간 구독 결제') &&
+              typeof ctx.raw === 'object' && ctx.raw !== null && 'x' in ctx.raw
+            ) {
               const day = (ctx.raw as { x: number }).x;
               const dateStr = `${month}-${String(day).padStart(2, '0')}`;
               const info = subscriptionPaymentDates?.get(dateStr);
               if (info) {
-                return `${info.name}: ${formatNumber(info.amount)}원`;
+                const label = ctx.dataset.label === '연간 구독 결제' ? '연간' : '월간';
+                return [`${info.name} (${label})`, `${formatNumber(info.amount)}원`];
               }
             }
             const v = ctx.parsed.y;

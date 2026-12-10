@@ -622,6 +622,20 @@ main {
   font-weight: 600;
   color: var(--text);
 }
+.sub-amount-annual {
+  display: block;
+  font-size: 10px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.sub-period {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sub-period .sub-amount-value {
+  font-size: 12px;
+  font-weight: 500;
+}
 .sub-amount-value.sub-total {
   color: var(--accent);
 }
@@ -632,8 +646,240 @@ main {
   color: var(--text-2);
   padding-left: 0;
 }
+
+/* 다가오는 결제 */
+.sub-upcoming {
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.sub-upcoming-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0 0 10px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sub-upcoming-empty {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0;
+}
+.sub-upcoming-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sub-upcoming-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.sub-upcoming-days {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 60px;
+}
+.sub-upcoming-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  flex: 1;
+}
+.sub-upcoming-amount {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sub-upcoming-item.urgent {
+  border-color: var(--accent);
+  background: rgba(239, 68, 68, 0.08);
+}
+.sub-upcoming-item.urgent .sub-upcoming-days {
+  color: var(--accent);
+}
 .sub-detail {
   /* 개별 detail */
+}
+
+/* 구독 인사이트 알림 */
+.insights-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-top: 16px;
+  overflow: hidden;
+}
+.insight-section {
+  border-bottom: 1px solid var(--border);
+}
+.insight-section:last-child {
+  border-bottom: none;
+}
+.insight-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-2);
+  margin: 0;
+}
+.insight-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.insight-badge-warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #D97706;
+}
+.insight-badge-info {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3B82F6;
+}
+.insight-badge-danger {
+  background: rgba(239, 68, 68, 0.15);
+  color: #EF4444;
+}
+.insight-list {
+  padding: 8px 0;
+}
+.insight-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  transition: background 0.15s;
+}
+.insight-item:hover {
+  background: var(--surface-2);
+}
+.insight-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.insight-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+.insight-meta {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.insight-action {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.insight-action:hover {
+  opacity: 0.9;
+}
+.convert-btn {
+  background: var(--accent);
+  color: white;
+}
+.insight-sub-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.insight-sub {
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.sub-detail.sub-next {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* 구독 리포트 */
+.report-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-top: 16px;
+}
+.report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.report-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text);
+}
+.report-btn {
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: white;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.report-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+.report-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.report-error {
+  padding: 12px 18px;
+  font-size: 12px;
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.08);
+  border-bottom: 1px solid var(--border);
+}
+.report-content {
+  padding: 16px 18px;
+}
+.report-text {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.report-empty {
+  padding: 16px 18px;
+  font-size: 12px;
+  color: var(--text-2);
 }
 .cat-card { padding: 0; }
 .cat-title { font-size: 15px; font-weight: 600; padding: 14px 18px; }

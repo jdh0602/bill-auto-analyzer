@@ -6,6 +6,10 @@ interface SpendDB extends DBSchema {
     key: string;
     value: SpendingData;
   };
+  classificationMemory: {
+    key: string;  // 항목명 (lowercase, 공백 정규화)
+    value: { category: string; type: string };
+  };
 }
 
 const DB_NAME = 'spend-viz';
@@ -90,4 +94,37 @@ export async function setMonth(month: string): Promise<void> {
   const data = await loadData();
   data.month = month;
   await saveData(data);
+}
+
+/**
+ * 분류 결과 메모리: 항목명 → { category, type }
+ */
+function normalizeDescription(desc: string): string {
+  return desc.replace(/[·,.\s]+/g, ' ').trim().toLowerCase();
+}
+
+export async function getClassificationMemory(desc: string): Promise<{ category: string; type: string } | null> {
+  const db = await getDB();
+  const key = normalizeDescription(desc);
+  const result = await db.get('classificationMemory', key);
+  return result || null;
+}
+
+export async function setClassificationMemory(desc: string, category: string, type: string): Promise<void> {
+  const db = await getDB();
+  const key = normalizeDescription(desc);
+  await db.put('classificationMemory', { category, type }, key);
+}
+
+export async function getAllClassificationMemory(): Promise<Map<string, { category: string; type: string }>> {
+  const db = await getDB();
+  const keys = await db.getAllKeys('classificationMemory');
+  const map = new Map<string, { category: string; type: string }>();
+  for (const key of keys) {
+    const value = await db.get('classificationMemory', key as string);
+    if (value) {
+      map.set(key as string, value);
+    }
+  }
+  return map;
 }

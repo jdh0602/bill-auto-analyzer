@@ -14,6 +14,9 @@ import MonthProjectionComponent from '@/components/MonthProjection';
 import DataInput from '@/components/DataInput';
 import EditTransactionModal from '@/components/EditTransactionModal';
 import SubscriptionList from '@/components/SubscriptionList';
+import SubscriptionInsightsCard from '@/components/SubscriptionInsights';
+import SubscriptionReport from '@/components/SubscriptionReport';
+import { detectSubscriptionCandidates, detectPriceChanges, detectCancellationSuspects, detectDuplicateSubscriptions, SubscriptionInsightsData } from '@/lib/subscriptionInsights';
 
 const DEFAULT_CATEGORIES: Record<string, string> = {
   '식비': '#EF4444',
@@ -179,23 +182,77 @@ export default function Home() {
   const [subscriptionData, setSubscriptionData] = useState<{
     enrichedSubs: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
     upcomingPayments: UpcomingPayment[];
-    subscriptionPaymentDates: Map<string, { name: string; amount: number }>;
+    subscriptionPaymentDates: Map<string, { name: string; amount: number; isAnnual: boolean }>;
+  } | null>(null);
+
+  const [reportData, setReportData] = useState<{
+    subscriptions: SubscriptionGroup[];
+    thisMonthTotal: number;
+    lastMonthTotal: number;
+    month: string;
+    candidates: { name: string; months: string[] }[];
+    priceChanges: { name: string; previousAmount: number; currentAmount: number }[];
+    cancellationSuspects: { name: string; lastPaymentDate: string; daysPastExpected: number }[];
+    duplicateGroups: { category: string; count: number; subscriptions: string[] }[];
   } | null>(null);
 
   // 구독 관련 계산 (클라이언트에서만)
   useEffect(() => {
     if (transactions.length === 0) return;
     const summary = computeSubscriptionSummary(transactions);
+    const enriched = enrichWithNextPayment(summary.groups, new Date());
+    const upcoming = getUpcomingPayments(summary.groups, new Date());
+    const paymentDates = getThisMonthSubscriptionPaymentDates(summary.groups, month, new Date());
+    
+    // 전월 구독 합계
+    const prevMonthStr = prevMonth(month);
+    const lastMonthTx = transactionsInMonth(transactions, prevMonthStr);
+    const lastMonthSubs = lastMonthTx.filter(t => t.type === 'subscription');
+    const lastMonthTotal = lastMonthSubs.reduce((s, t) => s + t.amount, 0);
+    
+    // 이번 달 구독 합계
+    const thisMonthTx = transactionsInMonth(transactions, month);
+    const thisMonthSubs = thisMonthTx.filter(t => t.type === 'subscription');
+    const thisMonthTotal = thisMonthSubs.reduce((s, t) => s + t.amount, 0);
+
     setSubscriptionData({
-      enrichedSubs: enrichWithNextPayment(summary.groups, new Date()),
-      upcomingPayments: getUpcomingPayments(summary.groups, new Date()),
-      subscriptionPaymentDates: getThisMonthSubscriptionPaymentDates(
-        summary.groups,
-        month,
-        new Date(),
-      ),
+      enrichedSubs: enriched,
+      upcomingPayments: upcoming,
+      subscriptionPaymentDates: paymentDates,
     });
-  }, [transactions, month]);
+
+    // 리포트 데이터 준비
+    const candidates = detectSubscriptionCandidates(transactions).map(c => ({
+      name: c.name,
+      months: c.months,
+    }));
+    const priceChanges = detectPriceChanges(summary.groups).map(p => ({
+      name: p.name,
+      previousAmount: p.previousAmount,
+      currentAmount: p.currentAmount,
+    }));
+    const cancellationSuspects = detectCancellationSuspects(summary.groups, new Date()).map(s => ({
+      name: s.name,
+      lastPaymentDate: s.lastPaymentDate,
+      daysPastExpected: s.daysPastExpected,
+    }));
+    const duplicateGroups = detectDuplicateSubscriptions(summary.groups, categories).map(d => ({
+      category: d.category,
+      count: d.count,
+      subscriptions: d.subscriptions.map(s => s.name),
+    }));
+
+    setReportData({
+      subscriptions: summary.groups,
+      thisMonthTotal,
+      lastMonthTotal,
+      month,
+      candidates,
+      priceChanges,
+      cancellationSuspects,
+      duplicateGroups,
+    });
+  }, [transactions, month, categories]);
 
   const handleAdd = useCallback((txs: Transaction[]) => {
     addTransactions(txs);
@@ -211,6 +268,20 @@ export default function Home() {
     addTransactions(txs);
     setTransactions(prev => [...prev, ...txs]);
   }, []);
+
+  const handleConvertToSubscription = useCallback((txs: Transaction[]) => {
+    // 해당 거래들의 type을 'subscription'으로 변경
+    const updated = txs.map(tx => ({ ...tx, type: 'subscription' as const }));
+    // 전체 거래에서 업데이트
+    const newTransactions = transactions.map(t => {
+      if (updated.some(u => u.id === t.id)) {
+        return updated.find(u => u.id === t.id)!;
+      }
+      return t;
+    });
+    replaceTransactions(newTransactions);
+    setTransactions(newTransactions);
+  }, [transactions]);
 
   const handleDelete = useCallback((id: string) => {
     replaceTransactions(transactions.filter(t => t.id !== id));
@@ -323,6 +394,13 @@ export default function Home() {
             summary={catSummary}
             total={total}
           />
+          <SubscriptionInsightsCard
+            month={month}
+            transactions={transactions}
+            groups={subscriptionData?.enrichedSubs ?? []}
+            onConvertToSubscription={handleConvertToSubscription}
+            today={new Date()}
+          />
           <SubscriptionList
             month={month}
             transactions={transactions}
@@ -330,6 +408,12 @@ export default function Home() {
             enrichedSubs={subscriptionData?.enrichedSubs}
             upcomingPayments={subscriptionData?.upcomingPayments}
           />
+          {reportData && (
+            <SubscriptionReport
+              data={reportData}
+              today={new Date()}
+            />
+          )}
         </div>
       </div>
 

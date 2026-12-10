@@ -1,4 +1,5 @@
 import { Transaction } from './types';
+import { getClassificationMemory, setClassificationMemory } from './db';
 
 const CLASSIFY_API_URL = '/api/classify';
 
@@ -30,6 +31,13 @@ export async function classifyTransaction(
 ): Promise<{ category: string; type: 'one-time' | 'installment' | 'subscription' }> {
   if (!description) return { category: '기타', type: 'one-time' };
 
+  // 1. 메모리 확인
+  const cached = await getClassificationMemory(description);
+  if (cached) {
+    return { category: cached.category, type: cached.type as 'one-time' | 'installment' | 'subscription' };
+  }
+
+  // 2. AI 분류 (매핑에 없는 항목만)
   try {
     const response = await fetch(CLASSIFY_API_URL, {
       method: 'POST',
@@ -61,6 +69,9 @@ export async function classifyTransaction(
       category = '기타';
     }
 
+    // 3. 메모리 저장
+    await setClassificationMemory(description, category, type);
+
     return { category, type };
   } catch (error) {
     console.error('Classification failed:', error);
@@ -77,7 +88,7 @@ export async function classifyTransactions(
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
-  const ids = validTs.map(tx => `${tx.date}-${tx.description}-${tx.amount}`);
+  const ids = validTs.map(tx => `${tx.description}-${tx.amount}`);
   let done = 0;
 
   // 모든 요청 한 번에 spawn

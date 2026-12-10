@@ -60,9 +60,9 @@ export default function SubscriptionList({
           <span className="sub-summary-value">{formatNumber(monthlyTotal)}원</span>
         </div>
         <div className="sub-summary-item">
-          <span className="sub-summary-label">연간 환산</span>
+          <span className="sub-summary-label">실제 납부 합계 (연간)</span>
           <span className="sub-summary-value sub-annual">{formatNumber(annualTotal)}원</span>
-          <span className="sub-summary-note">({formatNumber(monthlyTotal)}원 × 12개월)</span>
+          <span className="sub-summary-note">월 환산 {formatNumber(monthlyTotal)}원 × 12개월</span>
         </div>
       </div>
 
@@ -77,8 +77,17 @@ export default function SubscriptionList({
               </div>
               <div className="sub-item-amounts">
                 <div className="sub-amount-row">
-                  <span className="sub-amount-label">월 납부</span>
-                  <span className="sub-amount-value">{formatNumber(sub.monthlyAmount)}원</span>
+                  <span className="sub-amount-label">월 환산</span>
+                  <span className="sub-amount-value">{formatNumber(sub.monthlyEquivalent)}원</span>
+                  {sub.period === 'yearly' && (
+                    <span className="sub-amount-annual">(연 {formatNumber(sub.amount)}원)</span>
+                  )}
+                </div>
+                <div className="sub-amount-row">
+                  <span className="sub-amount-label">실제 납부</span>
+                  <span className="sub-amount-value sub-period">
+                    {sub.period === 'yearly' ? '연' : sub.period === 'monthly' ? '월' : '기타'} · {formatNumber(sub.amount)}원
+                  </span>
                 </div>
                 <div className="sub-amount-row">
                   <span className="sub-amount-label">누적</span>
@@ -115,10 +124,13 @@ export default function SubscriptionList({
           ) : (
             <div className="sub-upcoming-list">
               {upcoming.slice(0, 5).map((up) => (
-                <div key={up.nextDate + up.name} className="sub-upcoming-item">
+                <div key={up.nextDate + up.name} className={`sub-upcoming-item${up.isUrgent ? ' urgent' : ''}`}>
                   <span className="sub-upcoming-days">{up.daysRemaining}일 후</span>
                   <span className="sub-upcoming-name">{up.name}</span>
-                  <span className="sub-upcoming-amount">{formatNumber(up.amount)}원</span>
+                  <span className="sub-upcoming-amount">
+                    {formatNumber(up.monthlyEquivalent)}원
+                    {up.isAnnual && ` (연 ${formatNumber(up.amount)}원)`}
+                  </span>
                 </div>
               ))}
             </div>

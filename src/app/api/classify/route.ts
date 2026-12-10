@@ -1,120 +1,190 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SubscriptionGroup } from '@/lib/subscriptions';
 
-const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
 const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
+const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
 
-const CATEGORIES = [
-  '식비',       // 식당 포함 (통합)
-  '배달',
-  '패스트푸드',
-  '카페',
-  '편의점',    // 새로 추가
-  '통신',
-  '교통',
-  '의료',
-  '보험',
-  '쇼핑',
-  '취미·여가',
-  '해외결제',
-  '기타',
-];
+interface SubscriptionReportRequest {
+  subscriptions: SubscriptionGroup[];
+  thisMonthTotal: number;
+  lastMonthTotal: number;
+  month: string;
+  candidates: { name: string; months: string[] }[];
+  priceChanges: { name: string; previousAmount: number; currentAmount: number }[];
+  cancellationSuspects: { name: string; lastPaymentDate: string; daysPastExpected: number }[];
+  duplicateGroups: { category: string; count: number; subscriptions: string[] }[];
+}
 
-// AI가 '식당'으로 분류하면 '식비'로 통합
-const MERGED_CATEGORIES: Record<string, string> = {
-  '식당': '식비',
-};
+/**
+ * Solar API를 호출하여 월간 구독 리포트를 생성한다.
+ */
+async function callSolarAPI(request: SubscriptionReportRequest): Promise<string> {
+  const prompt = generatePrompt(request);
 
-export async function POST(request: NextRequest) {
-  if (!SOLAR_API_KEY) {
-    return NextResponse.json({ error: 'Solar API key not configured' }, { status: 500 });
+  const response = await fetch(SOLAR_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${SOLAR_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'solar-mini-4-5',
+      messages: [
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+      max_tokens: 512,
+      temperature: 0.7,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Solar API error: ${response.status} ${response.statusText}`);
   }
 
-  try {
-    const body = await request.json();
-    const { description, amount, date } = body;
+  const data = await response.json();
+  const content = data.choices[0]?.message?.content;
+  if (!content) {
+    throw new Error('Solar API returned empty response');
+  }
 
-    if (!description || !amount || !date) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
+  return content;
+}
 
-    const userMessage = `거래: "${description}", ${Number(amount).toLocaleString()}원, ${date}\n카테고리: ${CATEGORIES.join(', ')}`;
-    const prompt = `${userMessage}\n카테고리와 유형을 JSON으로 답변하세요.\n형식: {"category": "카테고리명", "type": "one-time"|"installment"|"subscription"}\n※ 정기결제·구독·프리미엄·멤버십 등은 type을 subscription으로.`;
+/**
+ * Solar API에 보낼 프롬프트 생성
+ */
+function generatePrompt(request: SubscriptionReportRequest): string {
+  const { subscriptions, thisMonthTotal, lastMonthTotal, month, candidates, priceChanges, cancellationSuspects, duplicateGroups } = request;
 
-    console.log('Prompt:', prompt);
+  let prompt = `다음 월간 구독 데이터를 분석하여 3~4문장의 한국어 요약 리포트를 작성해 주세요.\n\n`;
+  prompt += `분석 대상 월: ${month}\n\n`;
 
-    const response = await fetch(SOLAR_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${SOLAR_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'solar-mini-4-5',
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-          },
-        ],
-        reasoning_effort: 'medium',
-      }),
-    });
+  // 기본 정보
+  prompt += `■ 기본 정보\n`;
+  prompt += `- 이번 달 구독 합계: ${thisMonthTotal.toLocaleString()}원\n`;
+  prompt += `- 지난달 구독 합계: ${lastMonthTotal.toLocaleString()}원\n`;
+  if (lastMonthTotal > 0) {
+    const changeNum = (thisMonthTotal - lastMonthTotal) / lastMonthTotal * 100;
+    const changeStr = changeNum.toFixed(1);
+    prompt += `- 전월 대비: ${changeNum > 0 ? '+' : ''}${changeStr}% (${changeNum > 0 ? '증가' : '감소'})
+`;
+  }
+  prompt += `- 구독 서비스 수: ${subscriptions.length}개\n\n`;
 
-    console.log('Solar API status:', response.status);
-
-    const data = await response.json();
-    console.log('Solar API response:', JSON.stringify(data, null, 2));
-
-    let category = '';
-    let type: 'one-time' | 'installment' | 'subscription' = 'one-time';
-
-    if (data.choices && data.choices[0] && data.choices[0].message) {
-      const content = data.choices[0].message.content?.trim() || '';
-      console.log('AI response content:', content);
-
-      // JSON 파싱 시도
-      try {
-        const parsed = JSON.parse(content);
-        category = parsed.category || '';
-        type = parsed.type || 'one-time';
-      } catch {
-        // JSON 파싱 실패 - 카테고리만 추출
-        console.log('JSON parse failed, extracting category only');
-        const validCats = CATEGORIES.concat(['기타']);
-        const found = validCats.find(c => content.includes(c));
-        if (found) {
-          category = found;
-        } else {
-          // 첫 단어 또는 전체 내용
-          category = content.split(' ')[0] || content;
-        }
-
-        // 유형 감지 (키워드 기반)
-        const subKeywords = ['구독', '프리미엄', '멤버십', '정기', '월정액', '스트리밍', '넷플릭스', '유튜브'];
-        if (subKeywords.some(k => content.includes(k))) {
-          type = 'subscription';
-        }
-      }
+  // 구독 목록
+  prompt += `■ 구독 목록\n`;
+  for (const s of subscriptions) {
+    const isAnnual = s.period === 'yearly';
+    prompt += `- ${s.name}: `;
+    if (isAnnual) {
+      prompt += `연 ${s.amount.toLocaleString()}원 (월 환산 ${s.monthlyEquivalent.toLocaleString()}원)`;
     } else {
-      console.log('Unexpected response structure:', JSON.stringify(data));
+      prompt += `${s.monthlyEquivalent.toLocaleString()}원/대여금및수취채권`;
+    }
+    if (s.dayOfMonth) {
+      prompt += `, 결제일 ${s.dayOfMonth}일`;
+    }
+    prompt += `\n`;
+  }
+  prompt += `\n`;
+
+  // 감지 결과
+  prompt += `■ 감지된 패턴\n`;
+
+  if (candidates.length > 0) {
+    prompt += `【구독 후보】(구독으로 전환 검토)\n`;
+    for (const c of candidates) {
+      prompt += `- ${c.name}: ${c.months.length}개월 연속 등장\n`;
+    }
+    prompt += `\n`;
+  }
+
+  if (priceChanges.length > 0) {
+    prompt += `【가격 변동】\n`;
+    for (const p of priceChanges) {
+      const diff = p.currentAmount - p.previousAmount;
+      const sign = diff > 0 ? '인상' : '인하';
+      prompt += `- ${p.name}: ${p.previousAmount.toLocaleString()}원 → ${p.currentAmount.toLocaleString()}원 (${sign} ${Math.abs(diff).toLocaleString()}원)\n`;
+    }
+    prompt += `\n`;
+  }
+
+  if (cancellationSuspects.length > 0) {
+    prompt += `【해지 의심】\n`;
+    for (const s of cancellationSuspects) {
+      prompt += `- ${s.name}: 마지막 결제 ${s.lastPaymentDate} 이후 ${s.daysPastExpected}일 경과\n`;
+    }
+    prompt += `\n`;
+  }
+
+  if (duplicateGroups.length > 0) {
+    prompt += `【중복 구독】(동일 카테고리)\n`;
+    for (const d of duplicateGroups) {
+      prompt += `- ${d.category}: ${d.count}개 서비스\n`;
+      for (const name of d.subscriptions) {
+        prompt += `  · ${name}\n`;
+      }
+    }
+    prompt += `\n`;
+  }
+
+  prompt += `위 데이터를 바탕으로 아래 항목별로 요약해 주세요:\n`;
+  prompt += `1. 이번 달 총 구독 지출 현황과 전월 대비 변화\n`;
+  prompt += `2. 눈에 띄는 가격 변동이 있다면 언급\n`;
+  prompt += `3. 해지 의심 구독이 있으면 확인 권장\n`;
+  prompt += `4. 중복 구독이 있으면 통합 또는 정리 제안\n`;
+  prompt += `5. 구독 후보 중 전환 가치가 높은 항목 제안\n`;
+  prompt += `\n답변은 자연스러운 한국어 문장으로, 불필요한 설명 없이 핵심만 작성해 주세요.`;
+
+  return prompt;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body: SubscriptionReportRequest = await request.json();
+
+    // 필수 필드 검증
+    if (!body.subscriptions || !body.month) {
+      return NextResponse.json(
+        { error: '잘못된 요청: subscriptions과 month가 필요합니다.' },
+        { status: 400 }
+      );
     }
 
-    console.log('Extracted category:', category, 'type:', type);
-    console.log('Category in list:', CATEGORIES.includes(category));
+    // Solar API 호출 (15초 타임아웃)
+    const timeoutMs = 15000;
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('요청 시간이 초과되었습니다. (15초)')), timeoutMs)
+    );
 
-    // 통합 카테고리 적용
-    if (MERGED_CATEGORIES[category]) {
-      category = MERGED_CATEGORIES[category];
-      console.log('Merged category:', category);
+    const resultPromise = callSolarAPI(body);
+    const result = await Promise.race([resultPromise, timeoutPromise]);
+
+    return NextResponse.json({ report: result });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.';
+    console.error('[subscription-report] 오류:', message);
+
+    if (message.includes('시간 초과') || message.includes('timeout')) {
+      return NextResponse.json(
+        { error: '리포트 생성 시간이 초과되었습니다. 다시 시도해 주세요.', timeout: true },
+        { status: 408 }
+      );
     }
 
-    if (!CATEGORIES.includes(category)) {
-      category = '기타';
+    if (!SOLAR_API_KEY) {
+      return NextResponse.json(
+        { error: '서버 설정 오류: Solar API 키가 없습니다.' },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json({ category, type });
-  } catch (error) {
-    console.error('Classification error:', error);
-    return NextResponse.json({ category: '기타', type: 'one-time', error: 'Classification failed' }, { status: 500 });
+    return NextResponse.json(
+      { error: '리포트 생성 중 오류가 발생했습니다.', detail: message },
+      { status: 500 }
+    );
   }
 }

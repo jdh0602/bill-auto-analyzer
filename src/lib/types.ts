@@ -17,9 +17,10 @@ export interface Transaction {
   subscriptionId?: string;
   // 반복 규칙 (subscription일 때)
   repeatRule?: {
-    period: 'monthly' | 'weekly' | 'daily';
-    dayOfMonth?: number;   // 1~31
-    dayOfWeek?: number;    // 0(일)~6(토)
+    period: 'monthly' | 'weekly' | 'daily' | 'yearly';
+    dayOfMonth?: number;   // 1~31 (monthly/yearly)
+    dayOfWeek?: number;    // 0(일)~6(토) (weekly)
+    month?: number;        // 1~12 (yearly: 결제 월)
   };
 }
 

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Transaction, TransactionType } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
+import { setClassificationMemory } from '@/lib/db';
 
 interface EditTransactionModalProps {
   tx: Transaction | null;
@@ -37,10 +38,10 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
 
   if (!tx) return null;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const amt = Number(amount);
     if (!amt || amt <= 0) return;
-    onSave({
+    const updatedTx = {
       ...tx,
       date,
       description,
@@ -48,7 +49,10 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
       category,
       note: note.trim() || undefined,
       type,
-    });
+    };
+    onSave(updatedTx);
+    // 분류 메모리 저장
+    await setClassificationMemory(description, category, type);
     onClose();
   };
 

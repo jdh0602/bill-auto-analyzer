@@ -1,10 +1,152 @@
 import { Transaction } from './types';
 
+/**
+ * 윤년 여부
+ */
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+}
+
+/**
+ * 월의 일수 (윤년 반영)
+ */
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2 && isLeapYear(year)) return 29;
+  return new Date(year, month, 0).getDate();
+}
+
+/**
+ * repeatRule 기반 다음 결제일 계산
+ * - fromDate: 기준 날짜 (Date)
+ * - 반환: 다음 결제일 Date (fromDate보다 미래)
+ */
+export function nextPaymentDate(
+  rule: { period?: string; dayOfMonth?: number; month?: number; dayOfWeek?: number } | undefined,
+  fromDate: Date,
+): Date | null {
+  if (!rule || !rule.period) return null;
+
+  const now = new Date(fromDate);
+  const period = rule.period;
+  const dayOfMonth = rule.dayOfMonth;
+  const month = rule.month; // yearly 전용
+
+  if (period === 'monthly' && dayOfMonth != null) {
+    // 이번 달 결제일
+    const daysInThisMonth = daysInMonth(now.getFullYear(), now.getMonth() + 1);
+    const paymentDay = Math.min(dayOfMonth, daysInThisMonth);
+    const thisMonthDate = new Date(now.getFullYear(), now.getMonth(), paymentDay);
+    if (thisMonthDate > now) return thisMonthDate;
+
+    // 다음 달
+    const nextMonth = now.getMonth() + 1;
+    const nextYear = nextMonth > 11 ? now.getFullYear() + 1 : now.getFullYear();
+    const nextMonthIndex = nextMonth > 11 ? 0 : nextMonth;
+    const daysInNextMonth = daysInMonth(nextYear, nextMonthIndex + 1);
+    const nextPaymentDay = Math.min(dayOfMonth, daysInNextMonth);
+    return new Date(nextYear, nextMonthIndex, nextPaymentDay);
+  }
+
+  if (period === 'yearly' && month != null) {
+    // 이번 해 결제월
+    const currentYear = now.getFullYear();
+    const daysInThisMonth = daysInMonth(currentYear, month);
+    const paymentDay = dayOfMonth != null ? Math.min(dayOfMonth, daysInThisMonth) : daysInThisMonth;
+    const thisYearDate = new Date(currentYear, month - 1, paymentDay);
+    if (thisYearDate > now) return thisYearDate;
+
+    // 다음 해
+    const nextYear = currentYear + 1;
+    const daysInNextMonth = daysInMonth(nextYear, month);
+    const nextPaymentDay = dayOfMonth != null ? Math.min(dayOfMonth, daysInNextMonth) : daysInNextMonth;
+    return new Date(nextYear, month - 1, nextPaymentDay);
+  }
+
+  if (period === 'weekly' && rule.dayOfWeek != null) {
+    const currentDow = now.getDay();
+    const targetDow = rule.dayOfWeek;
+    const diff = (targetDow - currentDow + 7) % 7;
+    const daysToAdd = diff === 0 ? 7 : diff;
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToAdd);
+  }
+
+  return null;
+}
+
+/**
+ * repeatRule 기반 결제일 간격 (개월)
+ * - monthly: 1
+ * - yearly: 12
+ * - weekly: 0.2308 (7/30.44)
+ * - daily: 0.0329 (1/30.44)
+ * - undefined/null: 1 (기본)
+ */
+export function periodToMonths(period: string | undefined): number {
+  switch (period) {
+    case 'monthly': return 1;
+    case 'yearly': return 12;
+    case 'weekly': return 7 / 30.44;
+    case 'daily': return 1 / 30.44;
+    default: return 1;
+  }
+}
+
+/**
+ * repeatRule 기반 월간 환산 금액
+ * - monthly: 금액 그대로
+ * - yearly: 금액 / 12
+ * - weekly: 금액 * 4.345 (월 평균 주 수)
+ * - daily: 금액 * 30.44
+ */
+export function toMonthlyEquivalent(amount: number, period: string | undefined): number {
+  switch (period) {
+    case 'monthly': return amount;
+    case 'yearly': return amount / 12;
+    case 'weekly': return amount * 4.345;
+    case 'daily': return amount * 30.44;
+    default: return amount;
+  }
+}
+
+/**
+ * 결제일이 30일 이내인지 확인
+ */
+export function isWithinDays(date: Date, days: number, from: Date = new Date()): boolean {
+  const diff = date.getTime() - from.getTime();
+  const dayDiff = diff / (1000 * 60 * 60 * 24);
+  return dayDiff >= 0 && dayDiff <= days;
+}
+
+/**
+ * 결제일까지 남은 일수
+ */
+export function daysUntil(date: Date, from: Date = new Date()): number {
+  const diff = date.getTime() - from.getTime();
+  return Math.max(0, Math.round(diff / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * 이번 달 남은 구독 결제일 + 금액 (월별 반영용)
+ * - 실제 결제 달에만 금액 반영
+ */
+export interface ThisMonthSubscriptionPayment {
+  date: string; // YYYY-MM-DD
+  name: string;
+  amount: number; // 실제 금액 (연간 구독은 금액 그대로)
+  monthlyEquivalent: number; // 월간 환산 금액
+  isAnnual: boolean;
+}
+
 export interface SubscriptionGroup {
   subscriptionId: string;       // subscriptionId 또는 식별자
   name: string;                 // 서비스명 (description 기반)
-  monthlyAmount: number;        // 최근 월 금액
-  dayOfMonth: number | undefined; // 결제일
+  amount: number;               // 최근 거래 금액 (실제 납부액)
+  period: string | undefined;   // repeatRule.period (monthly|yearly|weekly|daily|undefined)
+  periodMonths: number;         // periodToMonths 결과
+  monthlyEquivalent: number;    // 월간 환산 금액 (연간 구독은 /12)
+  dayOfMonth: number | undefined; // 결제일 (monthly/yearly)
+  dayOfWeek: number | undefined;  // 결제 요일 (weekly)
+  month: number | undefined;      // 결제 월 (yearly)
   firstPaymentMonth: string;    // 첫 결제월 (YYYY-MM)
   totalSpent: number;           // 누적 합계
   transactionCount: number;     // 거래 횟수
@@ -37,8 +179,17 @@ export function groupSubscriptions(transactions: Transaction[]): SubscriptionGro
     const first = txs[0];
     const last = txs[txs.length - 1];
 
-    // 최근 월 금액 = 가장 최근 거래의 금액 (반복 결제라면 동일해야 함)
-    const monthlyAmount = last.amount;
+    // 실제 납부 금액
+    const amount = last.amount;
+
+    // repeatRule 정보
+    const rule = first.repeatRule;
+    const period = rule?.period;
+    const periodMonths = periodToMonths(period);
+    const monthlyEquivalent = toMonthlyEquivalent(amount, period);
+    const dayOfMonth = rule?.dayOfMonth;
+    const dayOfWeek = rule?.dayOfWeek;
+    const month = rule?.month; // yearly 전용
 
     // 첫 결제월
     const firstPaymentMonth = first.date.slice(0, 7);
@@ -46,17 +197,19 @@ export function groupSubscriptions(transactions: Transaction[]): SubscriptionGro
     // 누적 합계
     const totalSpent = txs.reduce((s, t) => s + t.amount, 0);
 
-    // 결제일 (반복 규칙에서)
-    const dayOfMonth = first.repeatRule?.dayOfMonth;
-
     // 서비스명: subscriptionId가 있으면 그걸로, 없으면 설명 첫 줄
     const name = first.subscriptionId || first.description.split(',')[0].trim() || first.description;
 
     result.push({
       subscriptionId: id,
       name,
-      monthlyAmount,
+      amount,
+      period,
+      periodMonths,
+      monthlyEquivalent,
       dayOfMonth,
+      dayOfWeek,
+      month,
       firstPaymentMonth,
       totalSpent,
       transactionCount: txs.length,
@@ -83,7 +236,9 @@ export interface SubscriptionSummary {
 
 export function computeSubscriptionSummary(transactions: Transaction[]): SubscriptionSummary {
   const groups = groupSubscriptions(transactions);
-  const monthlyTotal = groups.reduce((s, g) => s + g.monthlyAmount, 0);
+  // 월 합계 = 각 구독의 월간 환산 금액 합계
+  const monthlyTotal = groups.reduce((s, g) => s + g.monthlyEquivalent, 0);
+  // 연간 환산 = 월 합계 × 12
   const annualTotal = monthlyTotal * 12;
 
   return {
@@ -95,63 +250,30 @@ export function computeSubscriptionSummary(transactions: Transaction[]): Subscri
 }
 
 /**
- * 다음 결제 예정일 계산
- * - dayOfMonth: 결제일 (1~31)
- * - today: 오늘 날짜 (Date)
- * - 이번 달 결제일이 지났으면 다음 달로
- * - 31일인데 그 달이 30일까지면 말일로 처리
- */
-export function computeNextPaymentDate(
-  dayOfMonth: number | undefined,
-  today: Date,
-): { date: string; daysRemaining: number } | null {
-  if (dayOfMonth == null) return null;
-
-  const now = new Date(today);
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth(); // 0~11
-  const todayDate = now.getDate();
-
-  // 이번 달 결제일 계산 (말일 처리)
-  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-  const paymentDay = Math.min(dayOfMonth, daysInCurrentMonth);
-
-  // 이번 달 결제일이 오늘 이전이면 다음 달로
-  const thisMonthPaymentDate = new Date(currentYear, currentMonth, paymentDay);
-  if (thisMonthPaymentDate <= now) {
-    // 다음 달
-    const nextMonth = currentMonth + 1;
-    const nextYear = nextMonth > 11 ? currentYear + 1 : currentYear;
-    const nextMonthIndex = nextMonth > 11 ? 0 : nextMonth;
-    const daysInNextMonth = new Date(nextYear, nextMonthIndex + 1, 0).getDate();
-    const nextPaymentDay = Math.min(dayOfMonth, daysInNextMonth);
-    const nextPaymentDate = new Date(nextYear, nextMonthIndex, nextPaymentDay);
-    const daysRemaining = Math.ceil((nextPaymentDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-    return {
-      date: nextPaymentDate.toISOString().slice(0, 10),
-      daysRemaining: Math.max(0, daysRemaining),
-    };
-  }
-
-  // 아직 이번 달 결제일이 남음
-  const daysRemaining = Math.ceil((thisMonthPaymentDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  return {
-    date: thisMonthPaymentDate.toISOString().slice(0, 10),
-    daysRemaining: Math.max(0, daysRemaining),
-  };
-}
-
-/**
  * 구독 그룹별 다음 결제 예정 정보 추가
  */
 export function enrichWithNextPayment(
   groups: SubscriptionGroup[],
   today: Date,
 ): (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[] {
-  return groups.map((g) => ({
-    ...g,
-    nextPayment: computeNextPaymentDate(g.dayOfMonth, today),
-  }));
+  return groups.map((g) => {
+    const repeatRule = {
+      period: g.period,
+      dayOfMonth: g.dayOfMonth,
+      month: g.month,
+      dayOfWeek: g.dayOfWeek,
+    };
+    const nextDate = nextPaymentDate(repeatRule, today);
+    if (!nextDate) return { ...g, nextPayment: null };
+    const daysRemaining = daysUntil(nextDate, today);
+    return {
+      ...g,
+      nextPayment: {
+        date: nextDate.toISOString().slice(0, 10),
+        daysRemaining,
+      },
+    };
+  });
 }
 
 /**
@@ -159,9 +281,12 @@ export function enrichWithNextPayment(
  */
 export interface UpcomingPayment {
   name: string;
-  amount: number;
+  amount: number;          // 실제 납부 금액
   nextDate: string;
   daysRemaining: number;
+  isAnnual: boolean;       // 연간 구독 여부
+  isUrgent: boolean;       // 7일 이내 (강조)
+  monthlyEquivalent: number; // 월간 환산 금액
 }
 
 export function getUpcomingPayments(
@@ -170,12 +295,23 @@ export function getUpcomingPayments(
 ): UpcomingPayment[] {
   const enriched = enrichWithNextPayment(groups, today);
   const upcoming = enriched
-    .filter((g) => g.nextPayment != null && g.nextPayment.daysRemaining >= 0)
+    .filter((g) => {
+      if (g.nextPayment == null) return false;
+      const daysRemaining = g.nextPayment.daysRemaining;
+      // 연간 구독은 30일 전부터 표시, 그 외는 0일 이상
+      if (g.period === 'yearly') {
+        return daysRemaining >= 0 && daysRemaining <= 30;
+      }
+      return daysRemaining >= 0;
+    })
     .map((g) => ({
       name: g.name,
-      amount: g.monthlyAmount,
+      amount: g.amount,
       nextDate: g.nextPayment!.date,
       daysRemaining: g.nextPayment!.daysRemaining,
+      isAnnual: g.period === 'yearly',
+      isUrgent: g.nextPayment!.daysRemaining <= 7 && g.nextPayment!.daysRemaining >= 0,
+      monthlyEquivalent: g.monthlyEquivalent,
     }));
   return upcoming.sort((a, b) => a.daysRemaining - b.daysRemaining);
 }
@@ -183,29 +319,51 @@ export function getUpcomingPayments(
 /**
  * 이번 달 남은 구독 결제일 목록 (날짜 → [{name, amount}])
  * CumulativeChart에서 점 표시용
+ * - 실제 결제 달에만 금액 반영
  */
 export function getThisMonthSubscriptionPaymentDates(
   groups: SubscriptionGroup[],
   month: string,
   today: Date,
-): Map<string, { name: string; amount: number }> {
-  const result = new Map<string, { name: string; amount: number }>();
+): Map<string, { name: string; amount: number; isAnnual: boolean }> {
+  const result = new Map<string, { name: string; amount: number; isAnnual: boolean }>();
   const [y, m] = month.split('-').map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
+  const daysInM = daysInMonth(y, m);
   const todayDate = today.getDate();
 
   for (const g of groups) {
-    if (g.dayOfMonth == null) continue;
-    const paymentDay = Math.min(g.dayOfMonth, daysInMonth);
-    if (paymentDay <= todayDate) continue; // 이미 지났으면 제외
+    const rule = {
+      period: g.period,
+      dayOfMonth: g.dayOfMonth,
+      month: g.month,
+      dayOfWeek: g.dayOfWeek,
+    };
+    if (!rule.period) continue;
+
+    let paymentDay: number | null = null;
+
+    if (rule.period === 'monthly' && g.dayOfMonth != null) {
+      // 월간 구독: 매월 dayOfMonth에 결제
+      paymentDay = Math.min(g.dayOfMonth, daysInM);
+    } else if (rule.period === 'yearly' && g.month != null) {
+      // 연간 구독: 결제 월에만
+      if (g.month === m) {
+        paymentDay = g.dayOfMonth != null
+          ? Math.min(g.dayOfMonth, daysInM)
+          : daysInM;
+      }
+    }
+
+    if (paymentDay == null || paymentDay <= todayDate) continue;
+
     const date = `${month}-${String(paymentDay).padStart(2, '0')}`;
     const existing = result.get(date);
     if (existing) {
-      // 같은 날 여러 구독 결제면 금액 합산
-      existing.amount += g.monthlyAmount;
+      existing.amount += g.amount;
       existing.name += `, ${g.name}`;
+      existing.isAnnual = existing.isAnnual || g.period === 'yearly';
     } else {
-      result.set(date, { name: g.name, amount: g.monthlyAmount });
+      result.set(date, { name: g.name, amount: g.amount, isAnnual: g.period === 'yearly' });
     }
   }
   return result;

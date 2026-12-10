@@ -57,13 +57,19 @@ export default function TransactionList({
     }
   };
 
-  // 탭 필터 적용 (카테고리 필터는 부모에서 이미 적용됨)
-  const filtered =
+  // 탭 필터 적용
+  const tabFiltered =
     activeTab === 'all'
       ? transactions
       : transactions.filter((t) =>
           activeTab === 'installments' ? t.type === 'installment' : t.type === 'subscription'
         );
+
+  // 카테고리 필터 적용
+  const filtered =
+    selectedCategories.length === 0
+      ? tabFiltered
+      : tabFiltered.filter((t) => selectedCategories.includes(t.category));
 
   const sorted = [...filtered].sort((a, b) =>
     a.date.localeCompare(b.date) || a.amount - b.amount

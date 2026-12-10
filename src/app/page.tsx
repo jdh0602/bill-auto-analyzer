@@ -270,7 +270,7 @@ export default function Home() {
         <div className="left-col">
           <TransactionList
             month={month}
-            transactions={categoryFilteredTransactions}
+            transactions={monthTransactions}
             activeTab={tab}
             onTabChange={setTab}
             onDelete={handleDelete}

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Transaction, MonthProjection, CategorySummary, ProjectionMode, Mode } from '@/lib/types';
 import { loadData, saveData, addTransactions, replaceTransactions, updateCategory, setMonth } from '@/lib/db';
 import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
+import { computeSubscriptionSummary } from '@/lib/subscriptions';
 import { formatMonth, formatNumber, deltaText } from '@/lib/format';
 import CumulativeChart from '@/components/CumulativeChart';
 import DailyChart from '@/components/DailyChart';
@@ -12,6 +13,7 @@ import CategorySummaryComponent from '@/components/CategorySummary';
 import MonthProjectionComponent from '@/components/MonthProjection';
 import DataInput from '@/components/DataInput';
 import EditTransactionModal from '@/components/EditTransactionModal';
+import SubscriptionList from '@/components/SubscriptionList';
 
 const DEFAULT_CATEGORIES: Record<string, string> = {
   '식비': '#EF4444',
@@ -168,6 +170,7 @@ export default function Home() {
   const currentMonth = todayStr ? todayStr.slice(0, 7) : '';
   const projection = computeProjection(transactions, month, categories, projectionMode, todayStr, currentMonth);
   const catSummary = categorySummary(transactions, month, categories);
+  const subscriptionSummary = computeSubscriptionSummary(transactions);
   const prevTotal = (() => {
     const pm = prevMonth(month);
     const pt = transactionsInMonth(transactions, pm);
@@ -298,6 +301,10 @@ export default function Home() {
             month={month}
             summary={catSummary}
             total={total}
+          />
+          <SubscriptionList
+            month={month}
+            transactions={transactions}
           />
         </div>
       </div>

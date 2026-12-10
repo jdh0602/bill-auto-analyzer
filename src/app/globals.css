@@ -504,7 +504,137 @@ main {
   /* 체크 시 스타일 */
 }
 
-/* 카테고리 요약 */
+/* 내 구독 */
+.sub-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-top: 16px;
+}
+.sub-header {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.sub-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text);
+}
+.sub-sub {
+  font-size: 12px;
+  color: var(--text-2);
+  margin: 0;
+}
+.sub-empty {
+  padding: 24px 18px;
+  text-align: center;
+  color: var(--text-2);
+}
+.sub-hint { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.sub-summary {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.sub-summary-item {
+  flex: 1;
+}
+.sub-summary-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+.sub-summary-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sub-summary-value.sub-annual {
+  color: var(--accent);
+}
+.sub-summary-note {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.sub-list {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.sub-item {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.15s;
+}
+.sub-item:hover { background: var(--surface-2); }
+.sub-item:last-child { border-bottom: none; }
+.sub-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+.sub-item-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sub-item-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sub-item-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sub-item-amounts {
+  display: flex;
+  gap: 20px;
+}
+.sub-amount-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.sub-amount-label {
+  font-size: 10px;
+  color: var(--text-3);
+}
+.sub-amount-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sub-amount-value.sub-total {
+  color: var(--accent);
+}
+.sub-item-details {
+  display: flex;
+  gap: 16px;
+  font-size: 11px;
+  color: var(--text-2);
+  padding-left: 0;
+}
+.sub-detail {
+  /* 개별 detail */
+}
 .cat-card { padding: 0; }
 .cat-title { font-size: 15px; font-weight: 600; padding: 14px 18px; }
 .cat-sub { font-size: 12px; color: var(--text-2); padding: 0 18px 10px; }

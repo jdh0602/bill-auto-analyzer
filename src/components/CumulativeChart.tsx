@@ -27,9 +27,18 @@ interface CumulativeChartProps {
   todayDay: number;
   onModeChange?: (mode: Mode) => void;
   currentMonth?: string;
+  subscriptionPaymentDates?: Map<string, { name: string; amount: number }>;
 }
 
-export default function CumulativeChart({ month, transactions, projection, todayDay, onModeChange, currentMonth }: CumulativeChartProps) {
+export default function CumulativeChart({
+  month,
+  transactions,
+  projection,
+  todayDay,
+  onModeChange,
+  currentMonth,
+  subscriptionPaymentDates,
+}: CumulativeChartProps) {
   const [mode, setMode] = useState<Mode>('full');
 
   const days = daysInMonth(month);
@@ -128,6 +137,27 @@ export default function CumulativeChart({ month, transactions, projection, today
         tension: 0.25,
         order: 1,
       },
+      // 구독 결제 예정점
+      ...(subscriptionPaymentDates && Array.from(subscriptionPaymentDates.entries()).length > 0
+        ? [{
+            type: 'line' as const,
+            label: '다가오는 구독 결제',
+            data: Array.from(subscriptionPaymentDates.entries()).map(([date, info]) => {
+              const day = parseInt(date.slice(8, 10), 10);
+              return {
+                x: day,
+                y: 0, // y값은 툴팁용으로만 사용, 실제 위치는 pointRadius로 조절
+              };
+            }),
+            borderColor: 'transparent',
+            backgroundColor: '#F59E0B',
+            pointRadius: 8,
+            pointHoverRadius: 12,
+            pointStyle: 'circle',
+            showLine: false,
+            order: 3,
+          }]
+        : []),
     ],
   };
 
@@ -153,10 +183,24 @@ export default function CumulativeChart({ month, transactions, projection, today
         cornerRadius: 6,
         callbacks: {
           title: (items) => {
-            const i = items[0].dataIndex;
+            const item = items[0];
+            if (item.dataset.label === '다가오는 구독 결제' && typeof item.raw === 'object' && item.raw !== null && 'x' in item.raw) {
+              const day = (item.raw as { x: number }).x;
+              const dateStr = `${month}-${String(day).padStart(2, '0')}`;
+              return dateStr;
+            }
+            const i = item.dataIndex;
             return `${month} ${i + 1}일`;
           },
           label: (ctx) => {
+            if (ctx.dataset.label === '다가오는 구독 결제' && typeof ctx.raw === 'object' && ctx.raw !== null && 'x' in ctx.raw) {
+              const day = (ctx.raw as { x: number }).x;
+              const dateStr = `${month}-${String(day).padStart(2, '0')}`;
+              const info = subscriptionPaymentDates?.get(dateStr);
+              if (info) {
+                return `${info.name}: ${formatNumber(info.amount)}원`;
+              }
+            }
             const v = ctx.parsed.y;
             return `${ctx.dataset.label}: ${formatNumber(v)}원`;
           },

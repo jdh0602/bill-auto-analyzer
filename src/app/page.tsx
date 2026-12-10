@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Transaction, MonthProjection, CategorySummary, ProjectionMode, Mode } from '@/lib/types';
 import { loadData, saveData, addTransactions, replaceTransactions, updateCategory, setMonth } from '@/lib/db';
 import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
-import { computeSubscriptionSummary } from '@/lib/subscriptions';
+import { computeSubscriptionSummary, enrichWithNextPayment, getUpcomingPayments, getThisMonthSubscriptionPaymentDates, UpcomingPayment, SubscriptionGroup } from '@/lib/subscriptions';
 import { formatMonth, formatNumber, deltaText } from '@/lib/format';
 import CumulativeChart from '@/components/CumulativeChart';
 import DailyChart from '@/components/DailyChart';
@@ -170,12 +170,32 @@ export default function Home() {
   const currentMonth = todayStr ? todayStr.slice(0, 7) : '';
   const projection = computeProjection(transactions, month, categories, projectionMode, todayStr, currentMonth);
   const catSummary = categorySummary(transactions, month, categories);
-  const subscriptionSummary = computeSubscriptionSummary(transactions);
   const prevTotal = (() => {
     const pm = prevMonth(month);
     const pt = transactionsInMonth(transactions, pm);
     return pt.reduce((s, t) => s + t.amount, 0);
   })();
+
+  const [subscriptionData, setSubscriptionData] = useState<{
+    enrichedSubs: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
+    upcomingPayments: UpcomingPayment[];
+    subscriptionPaymentDates: Map<string, { name: string; amount: number }>;
+  } | null>(null);
+
+  // 구독 관련 계산 (클라이언트에서만)
+  useEffect(() => {
+    if (transactions.length === 0) return;
+    const summary = computeSubscriptionSummary(transactions);
+    setSubscriptionData({
+      enrichedSubs: enrichWithNextPayment(summary.groups, new Date()),
+      upcomingPayments: getUpcomingPayments(summary.groups, new Date()),
+      subscriptionPaymentDates: getThisMonthSubscriptionPaymentDates(
+        summary.groups,
+        month,
+        new Date(),
+      ),
+    });
+  }, [transactions, month]);
 
   const handleAdd = useCallback((txs: Transaction[]) => {
     addTransactions(txs);
@@ -260,6 +280,7 @@ export default function Home() {
           todayDay={todayDay}
           onModeChange={setChartMode}
           currentMonth={currentMonth}
+          subscriptionPaymentDates={subscriptionData?.subscriptionPaymentDates}
         />
         <DailyChart
           month={month}
@@ -305,6 +326,9 @@ export default function Home() {
           <SubscriptionList
             month={month}
             transactions={transactions}
+            today={new Date()}
+            enrichedSubs={subscriptionData?.enrichedSubs}
+            upcomingPayments={subscriptionData?.upcomingPayments}
           />
         </div>
       </div>

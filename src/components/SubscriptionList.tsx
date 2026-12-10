@@ -2,16 +2,34 @@
 
 import { Transaction } from '@/lib/types';
 import { formatNumber, formatMonth } from '@/lib/format';
-import { computeSubscriptionSummary, SubscriptionGroup } from '@/lib/subscriptions';
+import {
+  computeSubscriptionSummary,
+  SubscriptionGroup,
+  getUpcomingPayments,
+  getThisMonthSubscriptionPaymentDates,
+  enrichWithNextPayment,
+  UpcomingPayment,
+} from '@/lib/subscriptions';
 
 interface SubscriptionListProps {
   month: string;
   transactions: Transaction[];
+  today: Date;
+  enrichedSubs?: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
+  upcomingPayments?: UpcomingPayment[];
 }
 
-export default function SubscriptionList({ month, transactions }: SubscriptionListProps) {
+export default function SubscriptionList({
+  month,
+  transactions,
+  today,
+  enrichedSubs,
+  upcomingPayments,
+}: SubscriptionListProps) {
   const summary = computeSubscriptionSummary(transactions);
   const { monthlyTotal, annualTotal, count, groups } = summary;
+  const subsWithNextPayment = enrichedSubs ?? enrichWithNextPayment(groups, today);
+  const upcoming = upcomingPayments ?? getUpcomingPayments(groups, today);
 
   if (count === 0) {
     return (
@@ -50,38 +68,63 @@ export default function SubscriptionList({ month, transactions }: SubscriptionLi
 
       {/* 구독 목록 */}
       <div className="sub-list">
-        {groups.map((group) => (
-          <div key={group.subscriptionId} className="sub-item">
+        {subsWithNextPayment.map((sub) => (
+          <div key={sub.subscriptionId} className="sub-item">
             <div className="sub-item-header">
               <div className="sub-item-name">
                 <span className="sub-item-label">서비스</span>
-                <span className="sub-item-value">{group.name}</span>
+                <span className="sub-item-value">{sub.name}</span>
               </div>
               <div className="sub-item-amounts">
                 <div className="sub-amount-row">
                   <span className="sub-amount-label">월 납부</span>
-                  <span className="sub-amount-value">{formatNumber(group.monthlyAmount)}원</span>
+                  <span className="sub-amount-value">{formatNumber(sub.monthlyAmount)}원</span>
                 </div>
                 <div className="sub-amount-row">
                   <span className="sub-amount-label">누적</span>
-                  <span className="sub-amount-value sub-total">{formatNumber(group.totalSpent)}원</span>
+                  <span className="sub-amount-value sub-total">{formatNumber(sub.totalSpent)}원</span>
                 </div>
               </div>
             </div>
             <div className="sub-item-details">
               <span className="sub-detail">
-                결제일: {group.dayOfMonth != null ? `${group.dayOfMonth}일` : '미지정'}
+                결제일: {sub.dayOfMonth != null ? `${sub.dayOfMonth}일` : '미지정'}
               </span>
               <span className="sub-detail">
-                첫 결제: {formatMonth(group.firstPaymentMonth)}
+                첫 결제: {formatMonth(sub.firstPaymentMonth)}
               </span>
               <span className="sub-detail">
-                거래 {group.transactionCount}건 (최근 {group.lastTransactionDate.slice(5)})
+                거래 {sub.transactionCount}건 (최근 {sub.lastTransactionDate.slice(5)})
               </span>
+              {sub.nextPayment && (
+                <span className="sub-detail sub-next">
+                  다음 결제: {sub.nextPayment.date.slice(5)} ({sub.nextPayment.daysRemaining}일 후)
+                </span>
+              )}
             </div>
           </div>
         ))}
       </div>
+
+      {/* 다가오는 결제 목록 */}
+      {count > 0 && (
+        <div className="sub-upcoming">
+          <h4 className="sub-upcoming-title">다가오는 결제</h4>
+          {upcoming.length === 0 ? (
+            <p className="sub-upcoming-empty">이번 달 결제 예정인 구독이 없습니다.</p>
+          ) : (
+            <div className="sub-upcoming-list">
+              {upcoming.slice(0, 5).map((up) => (
+                <div key={up.nextDate + up.name} className="sub-upcoming-item">
+                  <span className="sub-upcoming-days">{up.daysRemaining}일 후</span>
+                  <span className="sub-upcoming-name">{up.name}</span>
+                  <span className="sub-upcoming-amount">{formatNumber(up.amount)}원</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

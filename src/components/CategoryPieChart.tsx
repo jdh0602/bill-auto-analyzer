@@ -6,11 +6,13 @@ import {
   ArcElement,
   Tooltip,
   Legend,
+  Plugin,
 } from 'chart.js';
+import ChartDataLabels from 'chartjs-plugin-datalabels';
 import type { CategorySummary } from '@/lib/types';
 import { formatNumber } from '@/lib/format';
 
-ChartJS.register(ArcElement, Tooltip, Legend);
+ChartJS.register(ArcElement, Tooltip, Legend, ChartDataLabels as unknown as Plugin);
 
 interface CategoryPieChartProps {
   month: string;
@@ -28,6 +30,9 @@ export default function CategoryPieChart({ month, summary, total }: CategoryPieC
     );
   }
 
+  const totalDisplay = summary.reduce((s, c) => s + c.total, 0);
+  const hasUncategorized = totalDisplay < total;
+
   const chartData = {
     labels: summary.map((c) => c.category),
     datasets: [
@@ -42,9 +47,6 @@ export default function CategoryPieChart({ month, summary, total }: CategoryPieC
     ],
   };
 
-  const totalDisplay = summary.reduce((s, c) => s + c.total, 0);
-  const hasUncategorized = totalDisplay < total;
-
   return (
     <div className="cat-card">
       <h3 className="cat-title">카테고리 요약 · {month}</h3>
@@ -57,24 +59,17 @@ export default function CategoryPieChart({ month, summary, total }: CategoryPieC
             options={{
               responsive: true,
               maintainAspectRatio: true,
-              cutout: '62%',
+              cutout: '45%',
               plugins: {
                 legend: {
-                  position: 'bottom' as const,
-                  labels: {
-                    padding: 14,
-                    usePointStyle: true,
-                    pointStyle: 'circle',
-                    font: { size: 12 },
-                    color: '#3f3f46',
-                  },
+                  display: false, // 범례 제거 (라벨이 대신함)
                 },
                 tooltip: {
                   backgroundColor: 'rgba(20,20,20,0.92)',
-                  titleFont: { size: 12 },
-                  bodyFont: { size: 12 },
-                  padding: 10,
-                  cornerRadius: 6,
+                  titleFont: { size: 13 },
+                  bodyFont: { size: 13 },
+                  padding: 12,
+                  cornerRadius: 8,
                   callbacks: {
                     label: (ctx) => {
                       const val = ctx.parsed;
@@ -82,6 +77,29 @@ export default function CategoryPieChart({ month, summary, total }: CategoryPieC
                       return `${ctx.label}: ${formatNumber(val)}원 (${pct}%)`;
                     },
                   },
+                },
+                datalabels: {
+                  display: function (ctx) {
+                    const data = ctx.dataset.data[ctx.dataIndex];
+                    if (data == null) return false;
+                    const d = data as number;
+                    return d / totalDisplay > 0.04;
+                  },
+                  color: '#ffffff',
+                  font: {
+                    weight: 'bold' as const,
+                    size: 12,
+                  },
+                  formatter: (value, ctx) => {
+                    const labels = ctx.chart.data.labels;
+                    const label = labels ? labels[ctx.dataIndex] : '';
+                    const pct = ((value / totalDisplay) * 100).toFixed(1);
+                    return `${label}\n${pct}%`;
+                  },
+                  anchor: 'center' as const,
+                  align: 'center' as const,
+                  offset: 0,
+                  textAlign: 'center' as const,
                 },
               },
               animation: {
@@ -91,24 +109,22 @@ export default function CategoryPieChart({ month, summary, total }: CategoryPieC
             }}
           />
         </div>
-        <div className="cat-pie-stats">
+        <div className="cat-pie-details">
           <div className="cat-pie-stat">
             <span className="cat-pie-stat-label">최대</span>
-            <span className="cat-pie-stat-value">
-              {summary[0].category}
-            </span>
-            <span className="cat-pie-stat-amount">{formatNumber(summary[0].total)}원</span>
+            <span className="cat-pie-stat-name">{summary[0]!.category}</span>
+            <span className="cat-pie-stat-amount">{formatNumber(summary[0]!.total)}원</span>
+            <span className="cat-pie-stat-share">{summary[0]!.share.toFixed(1)}%</span>
           </div>
           <div className="cat-pie-stat">
             <span className="cat-pie-stat-label">최소</span>
-            <span className="cat-pie-stat-value">
-              {summary[summary.length - 1].category}
-            </span>
-            <span className="cat-pie-stat-amount">{formatNumber(summary[summary.length - 1].total)}원</span>
+            <span className="cat-pie-stat-name">{summary[summary.length - 1]!.category}</span>
+            <span className="cat-pie-stat-amount">{formatNumber(summary[summary.length - 1]!.total)}원</span>
+            <span className="cat-pie-stat-share">{summary[summary.length - 1]!.share.toFixed(1)}%</span>
           </div>
-          <div className="cat-pie-stat">
+          <div className="cat-pie-stat cat-pie-stat-divider">
             <span className="cat-pie-stat-label">평균</span>
-            <span className="cat-pie-stat-value">
+            <span className="cat-pie-stat-amount">
               {formatNumber(Math.round(totalDisplay / summary.length))}원
             </span>
           </div>

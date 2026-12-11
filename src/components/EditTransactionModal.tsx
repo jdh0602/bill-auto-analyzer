@@ -35,12 +35,26 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
   const [category, setCategory] = useState(tx?.category || '식비');
   const [note, setNote] = useState(tx?.note || '');
   const [type, setType] = useState<TransactionType>(tx?.type || 'one-time');
+  // 구독 전용 필드
+  const [dayOfMonth, setDayOfMonth] = useState(tx?.repeatRule?.dayOfMonth?.toString() || '');
+  const [period, setPeriod] = useState<'monthly' | 'yearly'>(tx?.repeatRule?.period === 'yearly' ? 'yearly' : 'monthly');
 
   if (!tx) return null;
 
   const handleSave = async () => {
     const amt = Number(amount);
     if (!amt || amt <= 0) return;
+    
+    // 구독 유형일 때만 repeatRule 설정
+    let repeatRule: { period: 'monthly' | 'yearly'; dayOfMonth?: number } | undefined;
+    if (type === 'subscription') {
+      const dayNum = dayOfMonth ? Math.min(31, Math.max(1, Number(dayOfMonth))) : undefined;
+      repeatRule = {
+        period,
+        dayOfMonth: dayNum,
+      };
+    }
+
     const updatedTx = {
       ...tx,
       date,
@@ -49,12 +63,15 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
       category,
       note: note.trim() || undefined,
       type,
+      repeatRule,
     };
     onSave(updatedTx);
     // 분류 메모리 저장
     await setClassificationMemory(description, category, type);
     onClose();
   };
+
+  const isSubscription = type === 'subscription';
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -78,7 +95,7 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="예: 배민 치킨"
+              placeholder="예: YouTube Premium"
             />
           </div>
           <div className="edit-row">
@@ -107,6 +124,39 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
               <option value="subscription">구독·정기</option>
             </select>
           </div>
+
+          {/* 구독 전용 필드 */}
+          {isSubscription && (
+            <>
+              <div className="edit-row">
+                <label>결제일 (매월/매년 N일)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  value={dayOfMonth}
+                  onChange={(e) => setDayOfMonth(e.target.value)}
+                  placeholder="1~31"
+                />
+              </div>
+              <div className="edit-row">
+                <label>납부 주기</label>
+                <select value={period} onChange={(e) => setPeriod(e.target.value as 'monthly' | 'yearly')}>
+                  <option value="monthly">월간</option>
+                  <option value="yearly">연간</option>
+                </select>
+              </div>
+              <div className="edit-helper">
+                {period === 'monthly' && dayOfMonth
+                  ? `매월 ${dayOfMonth}일 결제 예정`
+                  : period === 'yearly' && dayOfMonth
+                  ? `매년 ${dayOfMonth}일 결제 예정`
+                  : '결제일 미지정'}
+                {period === 'yearly' && !dayOfMonth && ' (연간 구독)'}
+              </div>
+            </>
+          )}
+
           <div className="edit-row">
             <label>메모 (선택)</label>
             <input

@@ -1369,6 +1369,14 @@ main {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(59,130,246,0.12);
 }
+.edit-helper {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 4px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+}
 .modal-footer {
   display: flex;
   gap: 8px;

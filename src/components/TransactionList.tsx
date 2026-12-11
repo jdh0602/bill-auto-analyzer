@@ -133,69 +133,57 @@ export default function TransactionList({
           <p className="empty-hint">왼쪽 입력 탭에서 추가해보세요.</p>
         </div>
       ) : (
-        <div className="tx-table-wrap">
-          <table className="tx-table">
-            <thead>
-              <tr>
-                <th>날짜</th>
-                <th>항목</th>
-                <th>금액</th>
-                <th>유형</th>
-                <th>카테고리</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((t) => (
-                <tr
-                  key={t.id}
-                  className={
-                    t.type === 'installment' || t.type === 'subscription'
-                      ? 'tx-special'
-                      : ''
-                  }
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => onEdit?.(t)}
-                >
-                  <td className="tx-date">{t.date.slice(0, 4)}년 {t.date.slice(5, 7)}월 {t.date.slice(8, 10)}일</td>
-                  <td className="tx-desc" title={t.description}>
-                    <span className="tx-desc-text">{t.description}</span>
-                    {t.note ? <span className="tx-note">{t.note}</span> : null}
-                  </td>
-                  <td className="tx-amount">{formatNumber(t.amount)}원</td>
-                  <td>
-                    <span
-                      className={`tx-badge ${
-                        t.type === 'installment'
-                          ? 'tx-badge-installment'
-                          : t.type === 'subscription'
-                          ? 'tx-badge-subscription'
-                          : 'tx-badge-onetime'
-                      }`}
-                    >
-                      {t.type === 'installment'
-                        ? '할부'
+        <div className="tx-list-wrap">
+          <div className="tx-list-scroll">
+            {sorted.map((t) => (
+              <div
+                key={t.id}
+                className={
+                  t.type === 'installment' || t.type === 'subscription'
+                    ? 'tx-item tx-special'
+                    : 'tx-item'
+                }
+                style={{ cursor: 'pointer' }}
+                onClick={() => onEdit?.(t)}
+              >
+                <div className="tx-item-d">{t.date.slice(5)}</div>
+                <div className="tx-item-desc" title={t.description}>
+                  <span className="tx-item-text">{t.description}</span>
+                  {t.note ? <span className="tx-item-note">· {t.note}</span> : null}
+                </div>
+                <div className="tx-item-amount">{formatNumber(t.amount)}원</div>
+                <div className="tx-item-type">
+                  <span
+                    className={
+                      t.type === 'installment'
+                        ? 'tx-badge tx-badge-installment'
                         : t.type === 'subscription'
-                        ? '구독'
-                        : '일시불'}
-                    </span>
-                  </td>
-                  <td className="tx-cat">{t.category}</td>
-                  <td className="tx-del">
-                    {onDelete ? (
-                      <button
-                        className="tx-del-btn"
-                        onClick={(e) => { e.stopPropagation(); onDelete(t.id); }}
-                        title="삭제"
-                      >
-                        ×
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        ? 'tx-badge tx-badge-subscription'
+                        : 'tx-badge tx-badge-onetime'
+                    }
+                  >
+                    {t.type === 'installment'
+                      ? '할부'
+                      : t.type === 'subscription'
+                      ? '구독'
+                      : '일시불'}
+                  </span>
+                </div>
+                <div className="tx-item-cat">{t.category}</div>
+                <div className="tx-item-del">
+                  {onDelete ? (
+                    <button
+                      className="tx-del-btn"
+                      onClick={(e) => { e.stopPropagation(); onDelete(t.id); }}
+                      title="삭제"
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

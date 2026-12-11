@@ -20,10 +20,13 @@ let dbPromise: Promise<IDBPDatabase<SpendDB>> | null = null;
 
 function getDB(): Promise<IDBPDatabase<SpendDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<SpendDB>(DB_NAME, 1, {
-      upgrade(db) {
+    dbPromise = openDB<SpendDB>(DB_NAME, 2, {
+      upgrade(db, oldVersion, newVersion) {
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME);
+        }
+        if (!db.objectStoreNames.contains('classificationMemory')) {
+          db.createObjectStore('classificationMemory');
         }
       },
     });

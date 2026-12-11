@@ -699,7 +699,7 @@ main {
 }
 .sub-item-main {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
@@ -709,23 +709,22 @@ main {
   border-bottom: none;
 }
 .sub-item-name {
-  flex: 0 0 120px;
+  flex: 1;
 }
 .sub-item-amounts {
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: 16px;
+  align-items: center;
 }
 .sub-amount-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 6px;
 }
 .sub-amount-row.sub-amount-total {
-  margin-top: 2px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border-light);
+  padding-left: 12px;
+  border-left: 1px solid var(--border-light);
 }
 .sub-amount-label {
   font-size: 10px;
@@ -733,39 +732,35 @@ main {
   color: var(--text-3);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  width: 50px;
 }
 .sub-amount-value {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--text);
 }
 .sub-amount-annual {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-2);
-  margin-left: 4px;
-}
-.sub-amount-total {
-  margin-left: auto;
+  margin-left: 2px;
 }
 .sub-edit-btn {
-  padding: 4px 10px;
+  padding: 6px 14px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0;
   transition: all 0.15s;
+  flex-shrink: 0;
 }
 .sub-edit-btn:hover {
-  background: var(--surface);
+  background: var(--accent);
   border-color: var(--accent);
-  color: var(--accent);
+  color: white;
 }
 
 /* 구독 메타 정보 */

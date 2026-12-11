@@ -314,8 +314,11 @@ export default function Home() {
     setEditingSub(null);
   }, []);
   const handleEditSubscriptionSave = useCallback((updatedSub: SubscriptionGroup) => {
-    console.log('[page] handleEditSubscriptionSave 호출:', updatedSub);
+    console.log('[page] handleEditSubscriptionSave 호출:', { subscriptionId: updatedSub.subscriptionId, name: updatedSub.name });
     // 동일 subscriptionId를 가진 모든 거래 업데이트
+    const subTxs = transactions.filter(tx => tx.type === 'subscription');
+    console.log('[page] 전체 구독 거래 수:', subTxs.length);
+    console.log('[page] 구독 거래들의 subscriptionId:', subTxs.map(t => t.subscriptionId));
     const updatedTransactions = transactions.map(tx => {
       if (tx.type === 'subscription' && tx.subscriptionId === updatedSub.subscriptionId) {
         console.log('[page] 거래 업데이트:', tx.id, '→', updatedSub.name, updatedSub.amount);
@@ -332,7 +335,8 @@ export default function Home() {
       }
       return tx;
     });
-    console.log('[page] 업데이트할 거래 수:', updatedTransactions.filter(t => t.description !== transactions.find(o => o.id === t.id)?.description).length);
+    const updatedCount = updatedTransactions.filter(t => t.description !== transactions.find(o => o.id === t.id)?.description).length;
+    console.log('[page] 실제 업데이트된 거래 수:', updatedCount);
     replaceTransactions(updatedTransactions);
     setTransactions(updatedTransactions);
     setEditingSub(null);

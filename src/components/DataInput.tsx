@@ -140,13 +140,19 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
   const handlePaste = useCallback(async () => {
     const el = document.getElementById('paste-area') as HTMLTextAreaElement | null;
     const text = el?.value ?? '';
-    if (!text.trim()) return;
+    console.log('[DataInput] handlePaste 호출, 텍스트 길이:', text.length);
+    if (!text.trim()) {
+      console.log('[DataInput] handlePaste: 텍스트 없음');
+      return;
+    }
     const { transactions, errors } = parseTextInput(text);
+    console.log('[DataInput] handlePaste: 파싱 결과, 거래 수:', transactions.length, '에러:', errors);
     if (transactions.length === 0) {
       alert(errors.join('\n') || '읽을 수 있는 거래가 없습니다.');
       return;
     }
     // 붙여넣기 거래도 AI로 분류 (병렬)
+    console.log('[DataInput] handlePaste: AI 분류 시작, 거래[0].description:', transactions[0]?.description);
     if (transactions.length > 0 && transactions[0].description) {
       setAiLoading(true);
       setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
@@ -176,14 +182,24 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
 
   const handleFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    console.log('[DataInput] handleFile 호출, 파일:', file?.name);
+    if (!file) {
+      console.log('[DataInput] handleFile: 파일 없음');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const text = ev.target?.result as string;
-      if (!text) return;
+      console.log('[DataInput] handleFile onload: 읽은 텍스트 길이:', text?.length);
+      if (!text) {
+        console.log('[DataInput] handleFile onload: 텍스트 없음');
+        return;
+      }
       const lines = text.split(/\r?\n/).filter(Boolean);
+      console.log('[DataInput] handleFile: CSV 라인 수:', lines.length, '쉼표 포함:', lines.some((l) => l.includes(',')));
       if (lines.length > 1 && lines.some((l) => l.includes(','))) {
         const { transactions, errors } = parseTextInput(text);
+        console.log('[DataInput] handleFile: 파싱 결과, 거래 수:', transactions.length);
         if (transactions.length > 0) {
           // CSV 거래도 AI로 분류 (병렬)
           setAiLoading(true);

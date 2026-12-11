@@ -305,6 +305,36 @@ export default function Home() {
     setEditingTx(null);
   }, [transactions]);
 
+  // 구독 수정
+  const [editingSub, setEditingSub] = useState<SubscriptionGroup | null>(null);
+  const handleEditSubscription = useCallback((sub: SubscriptionGroup) => {
+    setEditingSub(sub);
+  }, []);
+  const handleEditSubscriptionClose = useCallback(() => {
+    setEditingSub(null);
+  }, []);
+  const handleEditSubscriptionSave = useCallback((updatedSub: SubscriptionGroup) => {
+    // 동일 subscriptionId를 가진 모든 거래 업데이트
+    const updatedTransactions = transactions.map(tx => {
+      if (tx.type === 'subscription' && tx.subscriptionId === updatedSub.subscriptionId) {
+        const period: 'monthly' | 'yearly' = updatedSub.period === 'monthly' ? 'monthly' : 'yearly';
+        return {
+          ...tx,
+          description: updatedSub.name,
+          amount: updatedSub.amount,
+          repeatRule: {
+            period,
+            dayOfMonth: updatedSub.dayOfMonth,
+          },
+        } as Transaction;
+      }
+      return tx;
+    });
+    replaceTransactions(updatedTransactions);
+    setTransactions(updatedTransactions);
+    setEditingSub(null);
+  }, [transactions]);
+
   const handleClearAll = useCallback(() => {
     if (confirm('정말 모든 데이터를 삭제하시겠습니까?')) {
       replaceTransactions([]);
@@ -411,6 +441,9 @@ export default function Home() {
             enrichedSubs={subscriptionData?.enrichedSubs}
             upcomingPayments={subscriptionData?.upcomingPayments}
             priceChanges={reportData?.priceChanges}
+            onEditSubscription={handleEditSubscription}
+            editingSub={editingSub}
+            onEditSubscriptionClose={handleEditSubscriptionClose}
           />
           {reportData && (
             <SubscriptionReport

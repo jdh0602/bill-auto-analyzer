@@ -6,10 +6,10 @@ import {
   computeSubscriptionSummary,
   SubscriptionGroup,
   getUpcomingPayments,
-  getThisMonthSubscriptionPaymentDates,
   enrichWithNextPayment,
   UpcomingPayment,
 } from '@/lib/subscriptions';
+import SubscriptionEditModal from './SubscriptionEditModal';
 
 interface SubscriptionListProps {
   month: string;
@@ -18,6 +18,9 @@ interface SubscriptionListProps {
   enrichedSubs?: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
   upcomingPayments?: UpcomingPayment[];
   priceChanges?: { name: string; previousAmount: number; currentAmount: number; changeRate: number; previousDate: string; currentDate: string }[];
+  onEditSubscription?: (sub: SubscriptionGroup) => void;
+  editingSub?: SubscriptionGroup | null;
+  onEditSubscriptionClose?: () => void;
 }
 
 export default function SubscriptionList({
@@ -27,6 +30,9 @@ export default function SubscriptionList({
   enrichedSubs,
   upcomingPayments,
   priceChanges,
+  onEditSubscription,
+  editingSub,
+  onEditSubscriptionClose,
 }: SubscriptionListProps) {
   const summary = computeSubscriptionSummary(transactions);
   const { monthlyTotal, annualTotal, count, groups } = summary;
@@ -96,6 +102,13 @@ export default function SubscriptionList({
                   <span className="sub-amount-value sub-total">{formatNumber(sub.totalSpent)}원</span>
                 </div>
               </div>
+              <button
+                className="sub-edit-btn"
+                onClick={() => onEditSubscription?.(sub)}
+                title="구독 수정"
+              >
+                수정
+              </button>
             </div>
             <div className="sub-item-details">
               <span className="sub-detail">
@@ -161,6 +174,28 @@ export default function SubscriptionList({
             </div>
           )}
         </div>
+      )}
+
+      {/* 구독 수정 모달 */}
+      {editingSub && (
+        <SubscriptionEditModal
+          subscriptionId={editingSub.subscriptionId}
+          name={editingSub.name}
+          dayOfMonth={editingSub.dayOfMonth}
+          period={editingSub.period === 'monthly' ? 'monthly' : 'yearly'}
+          amount={editingSub.amount}
+          transactionCount={editingSub.transactionCount}
+          onClose={onEditSubscriptionClose || (() => {})}
+          onSave={(data) => {
+            onEditSubscription?.({
+              ...editingSub,
+              name: data.name,
+              dayOfMonth: data.dayOfMonth,
+              period: data.period,
+              amount: data.amount,
+            });
+          }}
+        />
       )}
     </div>
   );

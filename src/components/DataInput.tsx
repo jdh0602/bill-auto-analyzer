@@ -195,39 +195,69 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         console.log('[DataInput] handleFile onload: 텍스트 없음');
         return;
       }
-      const lines = text.split(/\r?\n/).filter(Boolean);
-      console.log('[DataInput] handleFile: CSV 라인 수:', lines.length, '쉼표 포함:', lines.some((l) => l.includes(',')));
-      if (lines.length > 1 && lines.some((l) => l.includes(','))) {
-        const { transactions, errors } = parseTextInput(text);
-        console.log('[DataInput] handleFile: 파싱 결과, 거래 수:', transactions.length);
-        if (transactions.length > 0) {
-          // CSV 거래도 AI로 분류 (병렬)
-          setAiLoading(true);
-          setAiProgress({ done: 0, total: transactions.filter(t => t.description).length });
-          try {
-            const results = await classifyTransactions(transactions, (done, total) => {
-              setAiProgress({ done, total });
-            });
-            for (const tx of transactions) {
-              const id = `${tx.date}-${tx.description}-${tx.amount}`;
-              const result = results.get(id);
-              if (result) {
-                tx.category = result.category;
-                tx.type = result.type;
-              }
-            }
-          } catch (err) {
-            console.error('[DataInput] handleFile AI 분류 실패:', err);
-          } finally {
-            setAiLoading(false);
-            setAiProgress(null);
-          }
-          onFile(transactions);
-        } else {
-          alert(errors.join('\n') || 'CSV를 해석할 수 없습니다.');
+      
+      // CSV 파싱 API 호출
+      console.log('[DataInput] handleFile: /api/parse-csv 호출');
+      try {
+        const response = await fetch('/api/parse-csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csvText: text, fileName: file.name }),
+        });
+        const data = await response.json();
+        console.log('[DataInput] handleFile: 파싱 API 응답:', data);
+        
+        if (!response.ok) {
+          throw new Error(data.error || '파싱 실패');
         }
-      } else {
-        alert('쉼표로 구분된 CSV 파일을 올려주세요. (날짜, 항목, 금액, 카테고리)');
+        
+        const transactions = data.transactions || [];
+        console.log('[DataInput] handleFile: AI 파싱 완료, 거래 수:', transactions.length);
+        
+        if (transactions.length === 0) {
+          alert('거래에 대한 내용을 찾을 수 없습니다. CSV 형식을 확인해주세요.');
+          return;
+        }
+        
+        // 파싱된 거래도 AI로 분류 (병렬)
+        setAiLoading(true);
+        const parseTxs = transactions as Array<{ date: string; description: string; amount: number; category: string }>;
+        // Transaction 객체로 변환 (type 추가)
+        const typedTransactions: Transaction[] = parseTxs.map(t => ({
+          id: crypto.randomUUID(),
+          date: t.date,
+          description: t.description,
+          amount: t.amount,
+          category: t.category || '기타',
+          type: 'one-time',
+        }));
+        setAiProgress({ done: 0, total: typedTransactions.filter((t) => t.description).length });
+        try {
+          const results = await classifyTransactions(
+            typedTransactions.map(t => ({ description: t.description, amount: t.amount, date: t.date })),
+            (done, total) => {
+              setAiProgress({ done, total });
+            }
+          );
+          for (const tx of typedTransactions) {
+            const id = `${tx.date}-${tx.description}-${tx.amount}`;
+            const result = results.get(id);
+            if (result) {
+              tx.category = result.category;
+              tx.type = result.type;
+            }
+          }
+        } catch (err) {
+          console.error('[DataInput] handleFile AI 분류 실패:', err);
+        } finally {
+          setAiLoading(false);
+          setAiProgress(null);
+        }
+        onFile(typedTransactions);
+      } catch (err: unknown) {
+        console.error('[DataInput] handleFile 파싱 실패:', err);
+        const message = err instanceof Error ? err.message : '알 수 없는 오류';
+        alert('CSV 파싱에 실패했습니다: ' + message);
       }
     };
     reader.readAsText(file);

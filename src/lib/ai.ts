@@ -88,7 +88,7 @@ export async function classifyTransactions(
 
   const validTs = transactions.filter(tx => tx.description);
   const total = validTs.length;
-  const ids = validTs.map(tx => `${tx.description}-${tx.amount}`);
+  const ids = validTs.map(tx => `${tx.date}-${tx.description}-${tx.amount}`);
   let done = 0;
 
   // 모든 요청 한 번에 spawn

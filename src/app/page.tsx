@@ -321,7 +321,7 @@ export default function Home() {
     console.log('[page] 구독 거래들의 subscriptionId:', subTxs.map(t => t.subscriptionId));
     const updatedTransactions = transactions.map(tx => {
       if (tx.type === 'subscription' && tx.subscriptionId === updatedSub.subscriptionId) {
-        console.log('[page] 거래 업데이트:', tx.id, '→', updatedSub.name, updatedSub.amount);
+        console.log('[page] 거래 업데이트:', tx.id, tx.description, '→', updatedSub.name, updatedSub.amount);
         const period: 'monthly' | 'yearly' = updatedSub.period === 'monthly' ? 'monthly' : 'yearly';
         return {
           ...tx,
@@ -335,7 +335,15 @@ export default function Home() {
       }
       return tx;
     });
-    const updatedCount = updatedTransactions.filter(t => t.description !== transactions.find(o => o.id === t.id)?.description).length;
+    // 업데이트 확인: id 기준으로 직접 비교
+    let updatedCount = 0;
+    for (const newTx of updatedTransactions) {
+      const oldTx = transactions.find(t => t.id === newTx.id);
+      if (oldTx && newTx.description !== oldTx.description) {
+        updatedCount++;
+        console.log('[page] 변경 확인:', newTx.id, oldTx.description, '→', newTx.description);
+      }
+    }
     console.log('[page] 실제 업데이트된 거래 수:', updatedCount);
     replaceTransactions(updatedTransactions);
     setTransactions(updatedTransactions);

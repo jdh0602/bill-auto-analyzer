@@ -19,6 +19,7 @@ interface SubscriptionListProps {
   upcomingPayments?: UpcomingPayment[];
   priceChanges?: { name: string; previousAmount: number; currentAmount: number; changeRate: number; previousDate: string; currentDate: string }[];
   onEditSubscription?: (sub: SubscriptionGroup) => void;
+  onSaveSubscription?: (sub: SubscriptionGroup) => void;
   editingSub?: SubscriptionGroup | null;
   onEditSubscriptionClose?: () => void;
 }
@@ -31,6 +32,7 @@ export default function SubscriptionList({
   upcomingPayments,
   priceChanges,
   onEditSubscription,
+  onSaveSubscription,
   editingSub,
   onEditSubscriptionClose,
 }: SubscriptionListProps) {
@@ -187,7 +189,7 @@ export default function SubscriptionList({
           transactionCount={editingSub.transactionCount}
           onClose={onEditSubscriptionClose || (() => {})}
           onSave={(data) => {
-            onEditSubscription?.({
+            onSaveSubscription?.({
               ...editingSub,
               name: data.name,
               dayOfMonth: data.dayOfMonth,

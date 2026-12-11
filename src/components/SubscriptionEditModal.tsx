@@ -27,7 +27,7 @@ export default function SubscriptionEditModal({
 }: SubscriptionEditModalProps) {
   const [editedName, setEditedName] = useState(name);
   const [editedDayOfMonth, setEditedDayOfMonth] = useState(dayOfMonth?.toString() || '');
-  const [editedPeriod, setEditedPeriod] = useState<'monthly' | 'yearly'>(period);
+  const [editedPeriod, setEditedPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [editedAmount, setEditedAmount] = useState(amount.toString());
 
   const handleSave = () => {

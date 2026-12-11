@@ -694,6 +694,9 @@ main {
   justify-content: space-between;
   gap: 12px;
 }
+.sub-item-header > div {
+  flex: 1;
+}
 .sub-edit-btn {
   padding: 4px 10px;
   background: var(--surface-2);

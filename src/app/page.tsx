@@ -442,6 +442,7 @@ export default function Home() {
             upcomingPayments={subscriptionData?.upcomingPayments}
             priceChanges={reportData?.priceChanges}
             onEditSubscription={handleEditSubscription}
+            onSaveSubscription={handleEditSubscriptionSave}
             editingSub={editingSub}
             onEditSubscriptionClose={handleEditSubscriptionClose}
           />

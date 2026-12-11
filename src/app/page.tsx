@@ -314,9 +314,11 @@ export default function Home() {
     setEditingSub(null);
   }, []);
   const handleEditSubscriptionSave = useCallback((updatedSub: SubscriptionGroup) => {
+    console.log('[page] handleEditSubscriptionSave 호출:', updatedSub);
     // 동일 subscriptionId를 가진 모든 거래 업데이트
     const updatedTransactions = transactions.map(tx => {
       if (tx.type === 'subscription' && tx.subscriptionId === updatedSub.subscriptionId) {
+        console.log('[page] 거래 업데이트:', tx.id, '→', updatedSub.name, updatedSub.amount);
         const period: 'monthly' | 'yearly' = updatedSub.period === 'monthly' ? 'monthly' : 'yearly';
         return {
           ...tx,
@@ -330,6 +332,7 @@ export default function Home() {
       }
       return tx;
     });
+    console.log('[page] 업데이트할 거래 수:', updatedTransactions.filter(t => t.description !== transactions.find(o => o.id === t.id)?.description).length);
     replaceTransactions(updatedTransactions);
     setTransactions(updatedTransactions);
     setEditingSub(null);

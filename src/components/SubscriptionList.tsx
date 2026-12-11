@@ -80,7 +80,7 @@ export default function SubscriptionList({
       <div className="sub-list">
         {subsWithNextPayment.map((sub) => (
           <div key={sub.subscriptionId} className="sub-item">
-            <div className="sub-item-header">
+            <div className="sub-item-main">
               <div className="sub-item-name">
                 <span className="sub-item-label">서비스</span>
                 <span className="sub-item-value">{sub.name}</span>
@@ -93,13 +93,7 @@ export default function SubscriptionList({
                     <span className="sub-amount-annual">(연 {formatNumber(sub.amount)}원)</span>
                   )}
                 </div>
-                <div className="sub-amount-row">
-                  <span className="sub-amount-label">실제 납부</span>
-                  <span className="sub-amount-value sub-period">
-                    {sub.period === 'yearly' ? '연' : sub.period === 'monthly' ? '월' : '기타'} · {formatNumber(sub.amount)}원
-                  </span>
-                </div>
-                <div className="sub-amount-row">
+                <div className="sub-amount-row sub-amount-total">
                   <span className="sub-amount-label">누적</span>
                   <span className="sub-amount-value sub-total">{formatNumber(sub.totalSpent)}원</span>
                 </div>
@@ -112,19 +106,27 @@ export default function SubscriptionList({
                 수정
               </button>
             </div>
-            <div className="sub-item-details">
-              <span className="sub-detail">
-                결제일: {sub.dayOfMonth != null ? `${sub.dayOfMonth}일` : '미지정'}
+            <div className="sub-item-meta">
+              <span className="sub-meta-item">
+                <span className="sub-meta-label">결제일</span>
+                <span className="sub-meta-value">
+                  {sub.dayOfMonth != null ? `${sub.dayOfMonth}일` : '미지정'}
+                </span>
               </span>
-              <span className="sub-detail">
-                첫 결제: {formatMonth(sub.firstPaymentMonth)}
+              <span className="sub-meta-item">
+                <span className="sub-meta-label">첫 결제</span>
+                <span className="sub-meta-value">{formatMonth(sub.firstPaymentMonth)}</span>
               </span>
-              <span className="sub-detail">
-                거래 {sub.transactionCount}건 (최근 {sub.lastTransactionDate.slice(5)})
+              <span className="sub-meta-item">
+                <span className="sub-meta-label">거래</span>
+                <span className="sub-meta-value">{sub.transactionCount}건</span>
               </span>
               {sub.nextPayment && (
-                <span className="sub-detail sub-next">
-                  다음 결제: {sub.nextPayment.date.slice(5)} ({sub.nextPayment.daysRemaining}일 후)
+                <span className="sub-meta-item sub-meta-next">
+                  <span className="sub-meta-label">다음 결제</span>
+                  <span className="sub-meta-value">
+                    {sub.nextPayment.date.slice(5)} ({sub.nextPayment.daysRemaining}일 후)
+                  </span>
                 </span>
               )}
             </div>
@@ -189,6 +191,8 @@ export default function SubscriptionList({
           transactionCount={editingSub.transactionCount}
           onClose={onEditSubscriptionClose || (() => {})}
           onSave={(data) => {
+            console.log('[SubList] onSave 호출, data:', data);
+            console.log('[SubList] editingSub:', editingSub);
             onSaveSubscription?.({
               ...editingSub,
               name: data.name,

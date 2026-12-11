@@ -697,6 +697,58 @@ main {
 .sub-item-header > div {
   flex: 1;
 }
+.sub-item-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-light);
+}
+.sub-item-main:last-child {
+  border-bottom: none;
+}
+.sub-item-name {
+  flex: 0 0 120px;
+}
+.sub-item-amounts {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sub-amount-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sub-amount-row.sub-amount-total {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-light);
+}
+.sub-amount-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  width: 50px;
+}
+.sub-amount-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sub-amount-annual {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+  margin-left: 4px;
+}
+.sub-amount-total {
+  margin-left: auto;
+}
 .sub-edit-btn {
   padding: 4px 10px;
   background: var(--surface-2);
@@ -713,6 +765,36 @@ main {
 .sub-edit-btn:hover {
   background: var(--surface);
   border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 구독 메타 정보 */
+.sub-item-meta {
+  display: flex;
+  gap: 16px;
+  padding: 8px 14px 10px;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-light);
+}
+.sub-item-meta:last-child {
+  border-bottom: none;
+}
+.sub-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sub-meta-label {
+  font-weight: 600;
+  color: var(--text-3);
+}
+.sub-meta-value {
+  color: var(--text-2);
+}
+.sub-meta-next {
+  margin-left: auto;
   color: var(--accent);
 }
 

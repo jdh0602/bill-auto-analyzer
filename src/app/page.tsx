@@ -9,7 +9,7 @@ import { formatMonth, formatNumber, deltaText } from '@/lib/format';
 import CumulativeChart from '@/components/CumulativeChart';
 import DailyChart from '@/components/DailyChart';
 import TransactionList from '@/components/TransactionList';
-import CategorySummaryComponent from '@/components/CategorySummary';
+import CategoryPieChart from '@/components/CategoryPieChart';
 import MonthProjectionComponent from '@/components/MonthProjection';
 import DataInput from '@/components/DataInput';
 import EditTransactionModal from '@/components/EditTransactionModal';
@@ -389,7 +389,7 @@ export default function Home() {
             onModeChange={setProjectionMode}
             month={month}
           />
-          <CategorySummaryComponent
+          <CategoryPieChart
             month={month}
             summary={catSummary}
             total={total}

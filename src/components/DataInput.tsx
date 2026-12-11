@@ -47,7 +47,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
   const [subDay, setSubDay] = useState('15');
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(false);
-  const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
+  const [aiProgress, setAiProgress] = useState<{ done: number; total: number; parsing?: boolean } | null>(null);
   const descRef = useRef('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -198,6 +198,9 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
       
       // CSV 파싱 API 호출
       console.log('[DataInput] handleFile: /api/parse-csv 호출');
+      setAiLoading(true);
+      // 파싱 중 표시
+      setAiProgress({ done: 0, total: 1, parsing: true });
       try {
         const response = await fetch('/api/parse-csv', {
           method: 'POST',
@@ -216,6 +219,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         
         if (transactions.length === 0) {
           alert('거래에 대한 내용을 찾을 수 없습니다. CSV 형식을 확인해주세요.');
+          setAiProgress(null);
+          setAiLoading(false);
           return;
         }
         
@@ -231,14 +236,15 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           category: t.category || '기타',
           type: 'one-time',
         }));
-        setAiProgress({ done: 0, total: typedTransactions.filter((t) => t.description).length });
+        // 파싱 완료 → 분류 진행도로 전환
+        setAiProgress({ done: 0, total: typedTransactions.filter((t) => t.description).length, parsing: false });
         // 진행도 UI가 보일 시간을 위해 짧은 대기
         await new Promise(resolve => setTimeout(resolve, 50));
         try {
           const results = await classifyTransactions(
             typedTransactions.map(t => ({ description: t.description, amount: t.amount, date: t.date })),
             (done, total) => {
-              setAiProgress({ done, total });
+              setAiProgress({ done, total, parsing: false });
             }
           );
           for (const tx of typedTransactions) {
@@ -559,11 +565,11 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           <div className="progress-bar-bg">
             <div
               className="progress-bar-fill"
-              style={{ width: `${(aiProgress.done / aiProgress.total) * 100}%` }}
+              style={{ width: `${aiProgress.parsing ? 100 : (aiProgress.done / aiProgress.total) * 100}%` }}
             />
           </div>
           <div className="progress-text">
-            AI 분류 중... {aiProgress.done} / {aiProgress.total}건
+            {aiProgress.parsing ? 'CSV 파싱 중...' : `AI 분류 중... ${aiProgress.done} / ${aiProgress.total}건`}
           </div>
         </div>
       )}

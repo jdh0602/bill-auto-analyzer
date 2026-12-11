@@ -62,7 +62,11 @@ export default function TransactionList({
     activeTab === 'all'
       ? transactions
       : transactions.filter((t) =>
-          activeTab === 'installments' ? t.type === 'installment' : t.type === 'subscription'
+          activeTab === 'installments'
+            ? t.type === 'installment'
+            : activeTab === 'subscriptions'
+            ? t.type === 'subscription'
+            : t.type === 'one-time'
         );
 
   // 카테고리 필터 적용

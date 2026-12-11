@@ -232,6 +232,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           type: 'one-time',
         }));
         setAiProgress({ done: 0, total: typedTransactions.filter((t) => t.description).length });
+        // 진행도 UI가 보일 시간을 위해 짧은 대기
+        await new Promise(resolve => setTimeout(resolve, 50));
         try {
           const results = await classifyTransactions(
             typedTransactions.map(t => ({ description: t.description, amount: t.amount, date: t.date })),

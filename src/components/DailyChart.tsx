@@ -100,6 +100,9 @@ export default function DailyChart({ month, transactions, todayDay, currentMonth
           },
         },
       },
+      datalabels: {
+        display: false,
+      },
     },
     scales: {
       x: {

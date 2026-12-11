@@ -235,6 +235,9 @@ export default function CumulativeChart({
           },
         },
       },
+      datalabels: {
+        display: false,
+      },
     },
     scales: {
       x: {

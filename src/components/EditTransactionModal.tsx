@@ -64,6 +64,10 @@ export default function EditTransactionModal({ tx, onClose, onSave }: EditTransa
       note: note.trim() || undefined,
       type,
       repeatRule,
+      // 구독 유형으로 변경/유지 시 subscriptionId 부여
+      subscriptionId: type === 'subscription'
+        ? tx.subscriptionId || crypto.randomUUID()
+        : undefined,
     };
     onSave(updatedTx);
     // 분류 메모리 저장

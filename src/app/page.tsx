@@ -273,8 +273,13 @@ export default function Home() {
   }, []);
 
   const handleConvertToSubscription = useCallback((txs: Transaction[]) => {
-    // 해당 거래들의 type을 'subscription'으로 변경
-    const updated = txs.map(tx => ({ ...tx, type: 'subscription' as const }));
+    // 해당 거래들의 type을 'subscription'으로 변경, subscriptionId 부여
+    const updated = txs.map(tx => ({
+      ...tx,
+      type: 'subscription' as const,
+      subscriptionId: tx.subscriptionId || crypto.randomUUID(),
+      repeatRule: tx.repeatRule || { period: 'monthly', dayOfMonth: 15 },
+    }));
     // 전체 거래에서 업데이트
     const newTransactions = transactions.map(t => {
       if (updated.some(u => u.id === t.id)) {
@@ -347,6 +352,7 @@ export default function Home() {
     console.log('[page] 실제 업데이트된 거래 수:', updatedCount);
     replaceTransactions(updatedTransactions);
     setTransactions(updatedTransactions);
+    console.log('[page] 저장 후 거래 샘플 (첫 번째 구독):', updatedTransactions.find(t => t.type === 'subscription' && t.subscriptionId === updatedSub.subscriptionId));
     setEditingSub(null);
   }, [transactions]);
 

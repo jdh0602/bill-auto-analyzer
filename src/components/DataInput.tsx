@@ -167,6 +167,10 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           if (result) {
             tx.category = result.category;
             tx.type = result.type;
+            // 구독으로 분류되면 subscriptionId 부여
+            if (result.type === 'subscription' && !tx.subscriptionId) {
+              tx.subscriptionId = crypto.randomUUID();
+            }
           }
         }
       } catch (err) {
@@ -253,6 +257,10 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
             if (result) {
               tx.category = result.category;
               tx.type = result.type;
+              // 구독으로 분류되면 subscriptionId 부여
+              if (result.type === 'subscription' && !tx.subscriptionId) {
+                tx.subscriptionId = crypto.randomUUID();
+              }
             }
           }
         } catch (err) {

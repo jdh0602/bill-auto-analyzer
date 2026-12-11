@@ -191,7 +191,7 @@ export default function Home() {
     lastMonthTotal: number;
     month: string;
     candidates: { name: string; months: string[] }[];
-    priceChanges: { name: string; previousAmount: number; currentAmount: number }[];
+    priceChanges: { name: string; previousAmount: number; currentAmount: number; changeRate: number; previousDate: string; currentDate: string }[];
     cancellationSuspects: { name: string; lastPaymentDate: string; daysPastExpected: number }[];
     duplicateGroups: { category: string; count: number; subscriptions: string[] }[];
   } | null>(null);
@@ -230,6 +230,9 @@ export default function Home() {
       name: p.name,
       previousAmount: p.previousAmount,
       currentAmount: p.currentAmount,
+      changeRate: p.changeRate,
+      previousDate: p.previousDate,
+      currentDate: p.currentDate,
     }));
     const cancellationSuspects = detectCancellationSuspects(summary.groups, new Date()).map(s => ({
       name: s.name,
@@ -407,6 +410,7 @@ export default function Home() {
             today={new Date()}
             enrichedSubs={subscriptionData?.enrichedSubs}
             upcomingPayments={subscriptionData?.upcomingPayments}
+            priceChanges={reportData?.priceChanges}
           />
           {reportData && (
             <SubscriptionReport

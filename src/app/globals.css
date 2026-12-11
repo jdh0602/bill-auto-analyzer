@@ -706,6 +706,73 @@ main {
   color: var(--text-3);
   margin: 0;
 }
+
+/* 가격 변동 알림 */
+.sub-price-change {
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.sub-price-change-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn);
+  margin: 0 0 10px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.sub-price-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sub-price-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.sub-price-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  flex: 1;
+}
+.sub-price-change-amount {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.sub-price-change-pct {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.sub-price-change-pct.up {
+  background: rgba(239, 68, 68, 0.1);
+  color: #EF4444;
+}
+.sub-price-change-pct.down {
+  background: rgba(20, 184, 166, 0.1);
+  color: #14B8A6;
+}
+.sub-price-change-date {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.sub-upcoming-empty {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0;
+}
 .sub-upcoming-list {
   display: flex;
   flex-direction: column;

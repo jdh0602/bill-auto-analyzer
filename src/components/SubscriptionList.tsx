@@ -17,6 +17,7 @@ interface SubscriptionListProps {
   today: Date;
   enrichedSubs?: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
   upcomingPayments?: UpcomingPayment[];
+  priceChanges?: { name: string; previousAmount: number; currentAmount: number; changeRate: number; previousDate: string; currentDate: string }[];
 }
 
 export default function SubscriptionList({
@@ -25,6 +26,7 @@ export default function SubscriptionList({
   today,
   enrichedSubs,
   upcomingPayments,
+  priceChanges,
 }: SubscriptionListProps) {
   const summary = computeSubscriptionSummary(transactions);
   const { monthlyTotal, annualTotal, count, groups } = summary;
@@ -114,6 +116,29 @@ export default function SubscriptionList({
           </div>
         ))}
       </div>
+
+      {/* 가격 변동 알림 */}
+      {priceChanges && priceChanges.length > 0 && (
+        <div className="sub-price-change">
+          <h4 className="sub-price-change-title">가격 변동 알림</h4>
+          <div className="sub-price-change-list">
+            {priceChanges.map((p) => (
+              <div key={p.name} className="sub-price-item">
+                <span className="sub-price-name">{p.name}</span>
+                <span className="sub-price-change-amount">
+                  {formatNumber(p.previousAmount)}원 → {formatNumber(p.currentAmount)}원
+                </span>
+                <span className={`sub-price-change-pct ${p.changeRate > 0 ? 'up' : 'down'}`}>
+                  {p.changeRate > 0 ? '+' : ''}{Math.round(p.changeRate * 100)}%
+                </span>
+                <span className="sub-price-change-date">
+                  {p.previousDate.slice(5)} → {p.currentDate.slice(5)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 다가오는 결제 목록 */}
       {count > 0 && (

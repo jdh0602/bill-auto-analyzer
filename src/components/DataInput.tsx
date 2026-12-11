@@ -154,6 +154,7 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         const results = await classifyTransactions(transactions, (done, total) => {
           setAiProgress({ done, total });
         });
+        console.log('[DataInput] classifyTransactions 완료, 결과:', results.size);
         for (const tx of transactions) {
           const id = `${tx.date}-${tx.description}-${tx.amount}`;
           const result = results.get(id);
@@ -162,7 +163,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
             tx.type = result.type;
           }
         }
-      } catch {
+      } catch (err) {
+        console.error('[DataInput] handlePaste AI 분류 실패:', err);
         // AI 실패해도 기존 분류 유지
       } finally {
         setAiLoading(false);
@@ -198,8 +200,8 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
                 tx.type = result.type;
               }
             }
-          } catch {
-            // AI 실패해도 기존 분류 유지
+          } catch (err) {
+            console.error('[DataInput] handleFile AI 분류 실패:', err);
           } finally {
             setAiLoading(false);
             setAiProgress(null);

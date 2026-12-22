@@ -1,124 +1,54 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { CATEGORIES, CLASSIFY_BATCH_SIZE, Classification } from '@/lib/categories';
+import { askAI, parseJsonArray } from '@/lib/server/ai';
+import { denyAccess } from '@/lib/server/auth';
 
-const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
+export const maxDuration = 60;
 
-const CATEGORIES = [
-  '식비',       // 식당 포함 (통합)
-  '배달',
-  '패스트푸드',
-  '카페',
-  '편의점',    // 새로 추가
-  '통신',
-  '교통',
-  '의료',
-  '보험',
-  '쇼핑',
-  '취미·여가',
-  '해외결제',
-  '기타',
-];
+const TYPES = ['one-time', 'installment', 'subscription'];
+const MERGED_CATEGORIES: Record<string, string> = { '식당': '식비' };
 
-// AI가 '식당'으로 분류하면 '식비'로 통합
-const MERGED_CATEGORIES: Record<string, string> = {
-  '식당': '식비',
-};
-
+/** 거래 여러 건을 한 번에 분류한다. 분류하지 못한 항목은 null. */
 export async function POST(request: NextRequest) {
-  if (!SOLAR_API_KEY) {
-    return NextResponse.json({ error: 'Solar API key not configured' }, { status: 500 });
+  const denied = denyAccess(request);
+  if (denied) return denied;
+
+  const { items } = await request.json().catch(() => ({}));
+  if (!Array.isArray(items) || items.length === 0 || items.length > CLASSIFY_BATCH_SIZE) {
+    return NextResponse.json({ error: '잘못된 요청입니다.' }, { status: 400 });
   }
 
+  const list = items.map((item, i) => ({
+    i,
+    description: String(item?.description ?? '').slice(0, 200),
+    amount: Number(item?.amount) || 0,
+  }));
+  const prompt = `다음 거래들의 카테고리와 유형을 분류하세요.
+
+카테고리: ${CATEGORIES.join(', ')}
+유형:
+- subscription: 정기결제, 구독, 프리미엄, 멤버십
+- installment: 할부
+- one-time: 그 외
+
+거래 목록(JSON):
+${JSON.stringify(list)}
+
+각 거래의 i를 그대로 써서 JSON 배열만 답하세요.
+형식: [{"i": 0, "category": "카테고리명", "type": "one-time"}]`;
+
   try {
-    const body = await request.json();
-    console.log('[classify] 요청 본문:', JSON.stringify(body));
-    const { description, amount, date } = body;
-
-    console.log('[classify] 파싱 결과:', { description, amount, date });
-
-    if (!description || !amount || !date) {
-      console.log('[classify] 필수 필드 누락, 400 반환');
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    const results: (Classification | null)[] = items.map(() => null);
+    for (const row of parseJsonArray(await askAI(prompt, 50_000)) as { i?: number; category?: string; type?: string }[]) {
+      const category = MERGED_CATEGORIES[row?.category ?? ''] ?? row?.category;
+      if (typeof row?.i !== 'number' || !(row.i in results)) continue;
+      if (!category || !CATEGORIES.includes(category) || !row.type || !TYPES.includes(row.type)) continue;
+      results[row.i] = { category, type: row.type as Classification['type'] };
     }
-
-    const userMessage = `거래: "${description}", ${Number(amount).toLocaleString()}원, ${date}\n카테고리: ${CATEGORIES.join(', ')}`;
-    const prompt = `${userMessage}\n카테고리와 유형을 JSON으로 답변하세요.\n형식: {"category": "카테고리명", "type": "one-time"|"installment"|"subscription"}\n※ 정기결제·구독·프리미엄·멤버십 등은 type을 subscription으로.`;
-
-    console.log('Prompt:', prompt);
-
-    const response = await fetch(SOLAR_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${SOLAR_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'solar-mini-4-5',
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-          },
-        ],
-        reasoning_effort: 'medium',
-      }),
-    });
-
-    console.log('Solar API status:', response.status);
-
-    const data = await response.json();
-    console.log('Solar API response:', JSON.stringify(data, null, 2));
-
-    let category = '';
-    let type: 'one-time' | 'installment' | 'subscription' = 'one-time';
-
-    if (data.choices && data.choices[0] && data.choices[0].message) {
-      const content = data.choices[0].message.content?.trim() || '';
-      console.log('AI response content:', content);
-
-      // JSON 파싱 시도
-      try {
-        const parsed = JSON.parse(content);
-        category = parsed.category || '';
-        type = parsed.type || 'one-time';
-      } catch {
-        // JSON 파싱 실패 - 카테고리만 추출
-        console.log('JSON parse failed, extracting category only');
-        const validCats = CATEGORIES.concat(['기타']);
-        const found = validCats.find(c => content.includes(c));
-        if (found) {
-          category = found;
-        } else {
-          // 첫 단어 또는 전체 내용
-          category = content.split(' ')[0] || content;
-        }
-
-        // 유형 감지 (키워드 기반)
-        const subKeywords = ['구독', '프리미엄', '멤버십', '정기', '월정액', '스트리밍', '넷플릭스', '유튜브'];
-        if (subKeywords.some(k => content.includes(k))) {
-          type = 'subscription';
-        }
-      }
-    } else {
-      console.log('Unexpected response structure:', JSON.stringify(data));
-    }
-
-    console.log('Extracted category:', category, 'type:', type);
-    console.log('Category in list:', CATEGORIES.includes(category));
-
-    // 통합 카테고리 적용
-    if (MERGED_CATEGORIES[category]) {
-      category = MERGED_CATEGORIES[category];
-      console.log('Merged category:', category);
-    }
-
-    if (!CATEGORIES.includes(category)) {
-      category = '기타';
-    }
-
-    return NextResponse.json({ category, type });
+    return NextResponse.json({ results });
   } catch (error) {
-    console.error('Classification error:', error);
-    return NextResponse.json({ category: '기타', type: 'one-time', error: 'Classification failed' }, { status: 500 });
+    // 거래 내용은 로그에 남기지 않는다
+    console.error('[classify]', error instanceof Error ? error.message : 'unknown');
+    return NextResponse.json({ error: 'AI 분류에 실패했습니다.' }, { status: 502 });
   }
 }

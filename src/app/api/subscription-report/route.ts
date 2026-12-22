@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SubscriptionGroup } from '@/lib/subscriptions';
+import { askAI } from '@/lib/server/ai';
+import { denyAccess } from '@/lib/server/auth';
 
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
-const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
+export const maxDuration = 60;
 
 interface SubscriptionReportRequest {
   subscriptions: SubscriptionGroup[];
@@ -16,45 +17,7 @@ interface SubscriptionReportRequest {
 }
 
 /**
- * Solar API를 호출하여 월간 구독 리포트를 생성한다.
- */
-async function callSolarAPI(request: SubscriptionReportRequest): Promise<string> {
-  const prompt = generatePrompt(request);
-
-  const response = await fetch(SOLAR_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${SOLAR_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: 'solar-mini-4-5',
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-      max_tokens: 512,
-      temperature: 0.7,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Solar API error: ${response.status} ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0]?.message?.content;
-  if (!content) {
-    throw new Error('Solar API returned empty response');
-  }
-
-  return content;
-}
-
-/**
- * Solar API에 보낼 프롬프트 생성
+ * AI에 보낼 프롬프트 생성
  */
 function generatePrompt(request: SubscriptionReportRequest): string {
   const { subscriptions, thisMonthTotal, lastMonthTotal, month, candidates, priceChanges, cancellationSuspects, duplicateGroups } = request;
@@ -82,7 +45,7 @@ function generatePrompt(request: SubscriptionReportRequest): string {
     if (isAnnual) {
       prompt += `연 ${s.amount.toLocaleString()}원 (월 환산 ${s.monthlyEquivalent.toLocaleString()}원)`;
     } else {
-      prompt += `${s.monthlyEquivalent.toLocaleString()}원/대여금및수취채권`;
+      prompt += `${s.monthlyEquivalent.toLocaleString()}원/월`;
     }
     if (s.dayOfMonth) {
       prompt += `, 결제일 ${s.dayOfMonth}일`;
@@ -143,48 +106,21 @@ function generatePrompt(request: SubscriptionReportRequest): string {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = denyAccess(request);
+  if (denied) return denied;
+
   try {
     const body: SubscriptionReportRequest = await request.json();
-
-    // 필수 필드 검증
     if (!body.subscriptions || !body.month) {
-      return NextResponse.json(
-        { error: '잘못된 요청: subscriptions과 month가 필요합니다.' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: '잘못된 요청: subscriptions과 month가 필요합니다.' }, { status: 400 });
     }
-
-    // Solar API 호출 (15초 타임아웃)
-    const timeoutMs = 15000;
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('요청 시간이 초과되었습니다. (15초)')), timeoutMs)
-    );
-
-    const resultPromise = callSolarAPI(body);
-    const result = await Promise.race([resultPromise, timeoutPromise]);
-
-    return NextResponse.json({ report: result });
+    return NextResponse.json({ report: await askAI(generatePrompt(body), 30_000) });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.';
-    console.error('[subscription-report] 오류:', message);
-
-    if (message.includes('시간 초과') || message.includes('timeout')) {
-      return NextResponse.json(
-        { error: '리포트 생성 시간이 초과되었습니다. 다시 시도해 주세요.', timeout: true },
-        { status: 408 }
-      );
-    }
-
-    if (!SOLAR_API_KEY) {
-      return NextResponse.json(
-        { error: '서버 설정 오류: Solar API 키가 없습니다.' },
-        { status: 500 }
-      );
-    }
-
+    console.error('[subscription-report]', error instanceof Error ? error.message : 'unknown');
+    const timeout = error instanceof Error && error.name === 'TimeoutError';
     return NextResponse.json(
-      { error: '리포트 생성 중 오류가 발생했습니다.', detail: message },
-      { status: 500 }
+      { error: timeout ? '리포트 생성 시간이 초과되었습니다. 다시 시도해 주세요.' : '리포트 생성 중 오류가 발생했습니다.', timeout },
+      { status: timeout ? 504 : 502 },
     );
   }
 }

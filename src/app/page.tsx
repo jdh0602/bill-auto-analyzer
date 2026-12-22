@@ -5,6 +5,7 @@ import { Transaction, Subscription, RepeatRule, ProjectionMode, Mode } from '@/l
 import { loadData, saveData, saveLedger, updateCategory, setMonth } from '@/lib/db';
 import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
 import { computeSubscriptionSummary, enrichWithNextPayment, getUpcomingPayments, getThisMonthSubscriptionPaymentDates, UpcomingPayment, SubscriptionGroup } from '@/lib/subscriptions';
+import { withoutExisting } from '@/lib/dedupe';
 import { toDateStr } from '@/lib/format';
 import { completeRule, Ledger, mergeSubscriptions, reconcileSubscriptions } from '@/lib/subscriptionRegistry';
 import CumulativeChart from '@/components/CumulativeChart';
@@ -280,6 +281,8 @@ export default function Home() {
     commitLedger([...ledgerRef.current.transactions, ...txs]);
   }, [commitLedger]);
 
+  const filterNew = useCallback((txs: Transaction[]) => withoutExisting(txs, ledgerRef.current.transactions), []);
+
   const handleConvertToSubscription = useCallback((txs: Transaction[]) => {
     const ids = new Set(txs.map((t) => t.id));
     commitLedger(ledgerRef.current.transactions.map((t) => (ids.has(t.id) ? { ...t, type: 'subscription' } : t)));
@@ -403,6 +406,7 @@ export default function Home() {
             currentMonth={month}
             categories={categories}
             onAdd={handleAdd}
+            filterNew={filterNew}
             onPaste={handleAdd}
             onFile={handleAdd}
           />

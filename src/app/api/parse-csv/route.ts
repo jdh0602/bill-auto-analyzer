@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { askAI, parseJsonArray } from '@/lib/server/ai';
+import { denyAccess } from '@/lib/server/auth';
 
-const SOLAR_API_KEY = process.env.SOLAR_API_KEY;
-const SOLAR_API_URL = 'https://api.upstage.ai/v1/chat/completions';
+export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
-  if (!SOLAR_API_KEY) {
-    return NextResponse.json({ error: 'Solar API key not configured' }, { status: 500 });
-  }
+  const denied = denyAccess(request);
+  if (denied) return denied;
 
   try {
     const body = await request.json();
-    const { csvText, fileName } = body;
+    const { csvText } = body;
 
     if (!csvText) {
       return NextResponse.json({ error: 'CSV text is required' }, { status: 400 });
@@ -50,62 +50,18 @@ export async function POST(request: NextRequest) {
   - 출력: (입금이므로 제외)
 
 ## CSV 데이터
-csvText`
+${csvText}`;
 
-    const response = await fetch(SOLAR_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${SOLAR_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'solar-mini-4-5',
-        messages: [
-          {
-            role: 'user',
-            content: prompt.replace('csvText', csvText),
-          },
-        ],
-        reasoning_effort: 'medium',
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Solar API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content?.trim() || '[]';
-
-    // JSON 파싱
-    let parsed: Array<{ date: string; description: string; amount: number; category: string }> = [];
-    try {
-      // 코드 블록에서 JSON 추출
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        parsed = JSON.parse(jsonMatch[0]);
-      } else {
-        parsed = JSON.parse(content);
-      }
-    } catch {
-      // JSON 파싱 실패 시 원시 텍스트 반환
-      return NextResponse.json({
-        error: 'AI 응답 파싱 실패',
-        raw: content.substring(0, 500),
-      }, { status: 500 });
-    }
+    const parsed = parseJsonArray(await askAI(prompt, 55_000)) as Array<{ date: string; description: string; amount: number; category: string }>;
 
     // 유효한 거래만 필터링
     const validTransactions = parsed.filter(t =>
-      t.date && t.description && typeof t.amount === 'number' && t.amount > 0
+      /^\d{4}-\d{2}-\d{2}$/.test(t?.date) && t.description && typeof t.amount === 'number' && t.amount > 0
     );
 
-    return NextResponse.json({
-      transactions: validTransactions,
-      rawResponse: content.substring(0, 1000),
-    });
+    return NextResponse.json({ transactions: validTransactions });
   } catch (error) {
-    console.error('Parse CSV error:', error);
-    return NextResponse.json({ error: 'Parse failed' }, { status: 500 });
+    console.error('[parse-csv]', error instanceof Error && !(error instanceof SyntaxError) ? error.message : 'JSON 파싱 실패');
+    return NextResponse.json({ error: 'AI가 파일을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 502 });
   }
 }

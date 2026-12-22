@@ -20,13 +20,20 @@ let dbPromise: Promise<IDBPDatabase<SpendDB>> | null = null;
 
 function getDB(): Promise<IDBPDatabase<SpendDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<SpendDB>(DB_NAME, 2, {
-      upgrade(db, oldVersion, newVersion) {
+    dbPromise = openDB<SpendDB>(DB_NAME, 3, {
+      async upgrade(db, oldVersion, _newVersion, tx) {
         if (!db.objectStoreNames.contains(STORE_NAME)) {
           db.createObjectStore(STORE_NAME);
         }
         if (!db.objectStoreNames.contains('classificationMemory')) {
           db.createObjectStore('classificationMemory');
+        } else if (oldVersion < 3) {
+          // v2에서는 AI 호출 실패도 '기타'로 기억됐으므로 지워서 다시 분류되게 한다
+          let cursor = await tx.objectStore('classificationMemory').openCursor();
+          while (cursor) {
+            if (cursor.value.category === '기타' && cursor.value.type === 'one-time') await cursor.delete();
+            cursor = await cursor.continue();
+          }
         }
       },
     });

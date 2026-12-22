@@ -84,7 +84,7 @@ export default function SubscriptionReport({ data, today }: SubscriptionReportPr
       {!report && !error && !loading && (
         <div className="report-empty">
           <p>구독 데이터가 있으면 리포트를 생성할 수 있습니다.</p>
-          <p>"리포트 생성" 버튼을 눌러 Solar AI가 분석한 요약 리포트를 받아보세요.</p>
+          <p>&quot;리포트 생성&quot; 버튼을 눌러 AI가 분석한 요약 리포트를 받아보세요.</p>
         </div>
       )}
     </div>

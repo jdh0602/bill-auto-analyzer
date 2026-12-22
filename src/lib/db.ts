@@ -1,5 +1,5 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
-import { SpendingData } from './types';
+import { SpendingData, Subscription } from './types';
 
 interface SpendDB extends DBSchema {
   data: {
@@ -85,6 +85,12 @@ export async function replaceTransactions(txs: SpendingData['transactions']): Pr
   data.transactions = txs;
   await saveData(data);
   return data;
+}
+
+/** 거래와 구독 정보를 한 번에 저장 */
+export async function saveLedger(transactions: SpendingData['transactions'], subscriptions: Subscription[]): Promise<void> {
+  const data = await loadData();
+  await saveData({ ...data, transactions, subscriptions });
 }
 
 export async function updateCategory(category: string, color: string): Promise<void> {

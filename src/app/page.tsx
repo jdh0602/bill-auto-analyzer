@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { Transaction, MonthProjection, CategorySummary, ProjectionMode, Mode } from '@/lib/types';
-import { loadData, saveData, addTransactions, replaceTransactions, updateCategory, setMonth } from '@/lib/db';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Transaction, Subscription, RepeatRule, ProjectionMode, Mode } from '@/lib/types';
+import { loadData, saveData, saveLedger, updateCategory, setMonth } from '@/lib/db';
 import { transactionsInMonth, categorySummary, computeProjection, monthOf, monthStart, monthEnd, daysInMonth, daysPassed } from '@/lib/stats';
 import { computeSubscriptionSummary, enrichWithNextPayment, getUpcomingPayments, getThisMonthSubscriptionPaymentDates, UpcomingPayment, SubscriptionGroup } from '@/lib/subscriptions';
-import { formatMonth, formatNumber, deltaText } from '@/lib/format';
+import { toDateStr } from '@/lib/format';
+import { completeRule, Ledger, mergeSubscriptions, reconcileSubscriptions } from '@/lib/subscriptionRegistry';
 import CumulativeChart from '@/components/CumulativeChart';
 import DailyChart from '@/components/DailyChart';
 import TransactionList from '@/components/TransactionList';
@@ -89,6 +90,7 @@ function monthLabel(month: string): string {
 
 export default function Home() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [categories, setCategories] = useState<Record<string, string>>(DEFAULT_CATEGORIES);
   const [month, setMonthState] = useState<string>('');
   const [todayDay, setTodayDay] = useState<number>(0);
@@ -100,17 +102,32 @@ export default function Home() {
   const [selectedCategories, setSelectedSelectedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // 항상 최신 거래·구독을 가리킨다 (AI 분류처럼 오래 걸리는 작업 뒤에도 안전하게 합치기 위해)
+  const ledgerRef = useRef<Ledger>({ transactions: [], subscriptions: [] });
+  const showLedger = useCallback((ledger: Ledger) => {
+    ledgerRef.current = ledger;
+    setTransactions(ledger.transactions);
+    setSubscriptions(ledger.subscriptions);
+  }, []);
+  // 거래·구독을 바꾸는 모든 경로는 이 함수를 거친다
+  const commitLedger = useCallback((txs: Transaction[], subs: Subscription[] = ledgerRef.current.subscriptions) => {
+    const ledger = reconcileSubscriptions(txs, subs);
+    showLedger(ledger);
+    saveLedger(ledger.transactions, ledger.subscriptions).catch((e) => console.error('저장 실패:', e));
+  }, [showLedger]);
+
   // 데모 데이터 초기화
   const initDemo = useCallback(() => {
-    setTransactions(DEMO_TRANSACTIONS);
-    saveData({ transactions: DEMO_TRANSACTIONS, categories: DEFAULT_CATEGORIES, month: todayYYYYMM() });
-  }, []);
+    const ledger = reconcileSubscriptions(DEMO_TRANSACTIONS, []);
+    showLedger(ledger);
+    saveData({ ...ledger, categories: DEFAULT_CATEGORIES, month: todayYYYYMM() });
+  }, [showLedger]);
 
   // 오늘 날짜 초기화 (클라이언트에서만)
   useEffect(() => {
     const d = new Date();
     setTodayDay(d.getDate());
-    setTodayStr(d.toISOString().slice(0, 10));
+    setTodayStr(toDateStr(d));
   }, []);
 
   // 첫 로딩: IndexedDB에서 불러오거나 데모
@@ -134,7 +151,7 @@ export default function Home() {
     loadData().then((data) => {
       if (cancelled) return;
       if (data && data.transactions && data.transactions.length > 0) {
-        setTransactions(data.transactions);
+        commitLedger(data.transactions, data.subscriptions ?? []);
         if (data.categories) setCategories(data.categories);
         // 저장된 month 대신 실제 거래 날짜 기준으로 month 설정
         const derivedMonth = deriveMonthFromTx(data.transactions);
@@ -179,6 +196,8 @@ export default function Home() {
     return pt.reduce((s, t) => s + t.amount, 0);
   })();
 
+  const subscriptionNames = useMemo(() => new Map(subscriptions.map((x) => [x.id, x.displayName])), [subscriptions]);
+
   const [subscriptionData, setSubscriptionData] = useState<{
     enrichedSubs: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
     upcomingPayments: UpcomingPayment[];
@@ -199,7 +218,7 @@ export default function Home() {
   // 구독 관련 계산 (클라이언트에서만)
   useEffect(() => {
     if (transactions.length === 0) return;
-    const summary = computeSubscriptionSummary(transactions);
+    const summary = computeSubscriptionSummary(transactions, subscriptions);
     const enriched = enrichWithNextPayment(summary.groups, new Date());
     const upcoming = getUpcomingPayments(summary.groups, new Date());
     const paymentDates = getThisMonthSubscriptionPaymentDates(summary.groups, month, new Date());
@@ -255,46 +274,20 @@ export default function Home() {
       cancellationSuspects,
       duplicateGroups,
     });
-  }, [transactions, month, categories]);
+  }, [transactions, subscriptions, month, categories]);
 
   const handleAdd = useCallback((txs: Transaction[]) => {
-    addTransactions(txs);
-    setTransactions(prev => [...prev, ...txs]);
-  }, []);
-
-  const handlePaste = useCallback((txs: Transaction[]) => {
-    addTransactions(txs);
-    setTransactions(prev => [...prev, ...txs]);
-  }, []);
-
-  const handleFile = useCallback((txs: Transaction[]) => {
-    addTransactions(txs);
-    setTransactions(prev => [...prev, ...txs]);
-  }, []);
+    commitLedger([...ledgerRef.current.transactions, ...txs]);
+  }, [commitLedger]);
 
   const handleConvertToSubscription = useCallback((txs: Transaction[]) => {
-    // 해당 거래들의 type을 'subscription'으로 변경, subscriptionId 부여
-    const updated = txs.map(tx => ({
-      ...tx,
-      type: 'subscription' as const,
-      subscriptionId: tx.subscriptionId || crypto.randomUUID(),
-      repeatRule: tx.repeatRule || { period: 'monthly', dayOfMonth: 15 },
-    }));
-    // 전체 거래에서 업데이트
-    const newTransactions = transactions.map(t => {
-      if (updated.some(u => u.id === t.id)) {
-        return updated.find(u => u.id === t.id)!;
-      }
-      return t;
-    });
-    replaceTransactions(newTransactions);
-    setTransactions(newTransactions);
-  }, [transactions]);
+    const ids = new Set(txs.map((t) => t.id));
+    commitLedger(ledgerRef.current.transactions.map((t) => (ids.has(t.id) ? { ...t, type: 'subscription' } : t)));
+  }, [commitLedger]);
 
   const handleDelete = useCallback((id: string) => {
-    replaceTransactions(transactions.filter(t => t.id !== id));
-    setTransactions(prev => prev.filter(t => t.id !== id));
-  }, [transactions]);
+    commitLedger(ledgerRef.current.transactions.filter((t) => t.id !== id));
+  }, [commitLedger]);
 
   const handleEdit = useCallback((tx: Transaction) => {
     setEditingTx(tx);
@@ -305,10 +298,15 @@ export default function Home() {
   }, []);
 
   const handleEditSave = useCallback((updatedTx: Transaction) => {
-    replaceTransactions(transactions.map(t => t.id === updatedTx.id ? updatedTx : t));
-    setTransactions(prev => prev.map(t => t.id === updatedTx.id ? updatedTx : t));
+    const { transactions: txs, subscriptions: subs } = ledgerRef.current;
+    // 거래 수정 창에서 바꾼 결제일·주기는 구독 전체에 반영한다
+    const rule = updatedTx.type === 'subscription' ? completeRule(updatedTx.repeatRule, updatedTx.date) : null;
+    commitLedger(
+      txs.map((t) => (t.id === updatedTx.id ? updatedTx : t)),
+      rule ? subs.map((x) => (x.id === updatedTx.subscriptionId ? { ...x, repeatRule: rule } : x)) : subs,
+    );
     setEditingTx(null);
-  }, [transactions]);
+  }, [commitLedger]);
 
   // 구독 수정
   const [editingSub, setEditingSub] = useState<SubscriptionGroup | null>(null);
@@ -318,50 +316,23 @@ export default function Home() {
   const handleEditSubscriptionClose = useCallback(() => {
     setEditingSub(null);
   }, []);
-  const handleEditSubscriptionSave = useCallback((updatedSub: SubscriptionGroup) => {
-    console.log('[page] handleEditSubscriptionSave 호출:', { subscriptionId: updatedSub.subscriptionId, name: updatedSub.name });
-    // 동일 subscriptionId를 가진 모든 거래 업데이트
-    const subTxs = transactions.filter(tx => tx.type === 'subscription');
-    console.log('[page] 전체 구독 거래 수:', subTxs.length);
-    console.log('[page] 구독 거래들의 subscriptionId:', subTxs.map(t => t.subscriptionId));
-    const updatedTransactions = transactions.map(tx => {
-      if (tx.type === 'subscription' && tx.subscriptionId === updatedSub.subscriptionId) {
-        console.log('[page] 거래 업데이트:', tx.id, tx.description, '→', updatedSub.name, updatedSub.amount);
-        const period: 'monthly' | 'yearly' = updatedSub.period === 'monthly' ? 'monthly' : 'yearly';
-        return {
-          ...tx,
-          description: updatedSub.name,
-          amount: updatedSub.amount,
-          repeatRule: {
-            period,
-            dayOfMonth: updatedSub.dayOfMonth,
-          },
-        } as Transaction;
-      }
-      return tx;
-    });
-    // 업데이트 확인: id 기준으로 직접 비교
-    let updatedCount = 0;
-    for (const newTx of updatedTransactions) {
-      const oldTx = transactions.find(t => t.id === newTx.id);
-      if (oldTx && newTx.description !== oldTx.description) {
-        updatedCount++;
-        console.log('[page] 변경 확인:', newTx.id, oldTx.description, '→', newTx.description);
-      }
-    }
-    console.log('[page] 실제 업데이트된 거래 수:', updatedCount);
-    replaceTransactions(updatedTransactions);
-    setTransactions(updatedTransactions);
-    console.log('[page] 저장 후 거래 샘플 (첫 번째 구독):', updatedTransactions.find(t => t.type === 'subscription' && t.subscriptionId === updatedSub.subscriptionId));
+  const handleEditSubscriptionSave = useCallback((id: string, name: string, repeatRule: RepeatRule) => {
+    // 원문(description)과 과거 결제 금액은 건드리지 않고 구독 정보만 바꾼다
+    const { transactions: txs, subscriptions: subs } = ledgerRef.current;
+    commitLedger(txs, subs.map((x) => (x.id === id ? { ...x, displayName: name, repeatRule } : x)));
     setEditingSub(null);
-  }, [transactions]);
+  }, [commitLedger]);
+  const handleMergeSubscription = useCallback((sourceId: string, targetId: string) => {
+    const merged = mergeSubscriptions(ledgerRef.current, sourceId, targetId);
+    commitLedger(merged.transactions, merged.subscriptions);
+    setEditingSub(null);
+  }, [commitLedger]);
 
   const handleClearAll = useCallback(() => {
     if (confirm('정말 모든 데이터를 삭제하시겠습니까?')) {
-      replaceTransactions([]);
-      setTransactions([]);
+      commitLedger([], []);
     }
-  }, []);
+  }, [commitLedger]);
 
   const handleCategoryUpdate = useCallback((cat: string, color: string) => {
     updateCategory(cat, color);
@@ -420,6 +391,7 @@ export default function Home() {
           <TransactionList
             month={month}
             transactions={monthTransactions}
+            subscriptionNames={subscriptionNames}
             activeTab={tab}
             onTabChange={setTab}
             onDelete={handleDelete}
@@ -431,8 +403,8 @@ export default function Home() {
             currentMonth={month}
             categories={categories}
             onAdd={handleAdd}
-            onPaste={handlePaste}
-            onFile={handleFile}
+            onPaste={handleAdd}
+            onFile={handleAdd}
           />
         </div>
         <div className="right-col">
@@ -458,12 +430,14 @@ export default function Home() {
           <SubscriptionList
             month={month}
             transactions={transactions}
+            subscriptions={subscriptions}
             today={new Date()}
             enrichedSubs={subscriptionData?.enrichedSubs}
             upcomingPayments={subscriptionData?.upcomingPayments}
             priceChanges={reportData?.priceChanges}
             onEditSubscription={handleEditSubscription}
             onSaveSubscription={handleEditSubscriptionSave}
+            onMergeSubscription={handleMergeSubscription}
             editingSub={editingSub}
             onEditSubscriptionClose={handleEditSubscriptionClose}
           />

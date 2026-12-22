@@ -1,4 +1,5 @@
-import { Transaction } from './types';
+import { Subscription, Transaction } from './types';
+import { toDateStr } from './format';
 
 /**
  * 윤년 여부
@@ -157,7 +158,7 @@ export interface SubscriptionGroup {
 /**
  * 전체 거래 중 구독만 골라 subscriptionId(없으면 설명) 기준으로 묶는다.
  */
-export function groupSubscriptions(transactions: Transaction[]): SubscriptionGroup[] {
+export function groupSubscriptions(transactions: Transaction[], subscriptions: Subscription[] = []): SubscriptionGroup[] {
   // 1. 구독만 필터링
   const subs = transactions.filter((t) => t.type === 'subscription');
   if (subs.length === 0) return [];
@@ -169,6 +170,8 @@ export function groupSubscriptions(transactions: Transaction[]): SubscriptionGro
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(tx);
   }
+
+  const names = new Map(subscriptions.map((s) => [s.id, s.displayName]));
 
   // 3. 각 그룹을 SubscriptionGroup으로 변환
   const result: SubscriptionGroup[] = [];
@@ -197,8 +200,8 @@ export function groupSubscriptions(transactions: Transaction[]): SubscriptionGro
     // 누적 합계
     const totalSpent = txs.reduce((s, t) => s + t.amount, 0);
 
-    // 서비스명: subscriptionId가 있으면 그걸로, 없으면 설명 첫 줄
-    const name = first.subscriptionId || first.description.split(',')[0].trim() || first.description;
+    // 서비스명: 구독에 저장된 표시 이름, 없으면 설명 첫 줄
+    const name = names.get(id) || first.description.split(',')[0].trim() || first.description;
 
     result.push({
       subscriptionId: id,
@@ -234,8 +237,8 @@ export interface SubscriptionSummary {
   groups: SubscriptionGroup[];  // 상세 목록
 }
 
-export function computeSubscriptionSummary(transactions: Transaction[]): SubscriptionSummary {
-  const groups = groupSubscriptions(transactions);
+export function computeSubscriptionSummary(transactions: Transaction[], subscriptions: Subscription[] = []): SubscriptionSummary {
+  const groups = groupSubscriptions(transactions, subscriptions);
   // 월 합계 = 각 구독의 월간 환산 금액 합계
   const monthlyTotal = groups.reduce((s, g) => s + g.monthlyEquivalent, 0);
   // 연간 환산 = 월 합계 × 12
@@ -269,7 +272,7 @@ export function enrichWithNextPayment(
     return {
       ...g,
       nextPayment: {
-        date: nextDate.toISOString().slice(0, 10),
+        date: toDateStr(nextDate),
         daysRemaining,
       },
     };

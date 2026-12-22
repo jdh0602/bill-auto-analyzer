@@ -9,6 +9,7 @@ type ActiveTab = 'all' | 'installments' | 'subscriptions' | 'one-time';
 interface TransactionListProps {
   month: string;
   transactions: Transaction[];
+  subscriptionNames?: Map<string, string>;
   activeTab?: ActiveTab;
   onTabChange?: (tab: ActiveTab) => void;
   onDelete?: (id: string) => void;
@@ -27,6 +28,7 @@ const tabs: Array<{ key: ActiveTab; label: string }> = [
 export default function TransactionList({
   month,
   transactions,
+  subscriptionNames,
   activeTab = 'all',
   onTabChange,
   onDelete,
@@ -152,7 +154,7 @@ export default function TransactionList({
               >
                 <div className="tx-item-d">{t.date.slice(5)}</div>
                 <div className="tx-item-desc" title={t.description}>
-                  <span className="tx-item-text">{t.description}</span>
+                  <span className="tx-item-text">{(t.subscriptionId && subscriptionNames?.get(t.subscriptionId)) || t.description}</span>
                   {t.note ? <span className="tx-item-note">· {t.note}</span> : null}
                 </div>
                 <div className="tx-item-amount">{formatNumber(t.amount)}원</div>

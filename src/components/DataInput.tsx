@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Transaction } from '@/lib/types';
+import { toDateStr } from '@/lib/format';
 import { parseTextInput } from '@/lib/parse';
 import { classifyTransaction, classifyTransactions } from '@/lib/ai';
 
@@ -32,7 +33,7 @@ const DEFAULT_CATEGORIES = [
 ];
 
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  return toDateStr(new Date());
 }
 
 export default function DataInput({ currentMonth, categories, onAdd, onPaste, onFile }: DataInputProps) {
@@ -124,7 +125,6 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
         amount: amt,
         category,
         type: 'subscription',
-        subscriptionId: crypto.randomUUID(),
         repeatRule: { period: 'monthly', dayOfMonth: actualDay },
         note: noteVal,
       });
@@ -167,10 +167,6 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
           if (result) {
             tx.category = result.category;
             tx.type = result.type;
-            // 구독으로 분류되면 subscriptionId 부여
-            if (result.type === 'subscription' && !tx.subscriptionId) {
-              tx.subscriptionId = crypto.randomUUID();
-            }
           }
         }
       } catch (err) {
@@ -257,10 +253,6 @@ export default function DataInput({ currentMonth, categories, onAdd, onPaste, on
             if (result) {
               tx.category = result.category;
               tx.type = result.type;
-              // 구독으로 분류되면 subscriptionId 부여
-              if (result.type === 'subscription' && !tx.subscriptionId) {
-                tx.subscriptionId = crypto.randomUUID();
-              }
             }
           }
         } catch (err) {

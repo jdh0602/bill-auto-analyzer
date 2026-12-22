@@ -1,5 +1,19 @@
 export type TransactionType = 'one-time' | 'installment' | 'subscription';
 
+export interface RepeatRule {
+  period: 'monthly' | 'weekly' | 'daily' | 'yearly';
+  dayOfMonth?: number;   // 1~31 (monthly/yearly)
+  dayOfWeek?: number;    // 0(일)~6(토) (weekly)
+  month?: number;        // 1~12 (yearly: 결제 월)
+}
+
+export interface Subscription {
+  id: string;
+  displayName: string;   // 화면에 보이는 이름 (사용자가 수정 가능)
+  aliases: string[];     // 이 구독으로 인식할 원문 가맹점명 (정규화된 값)
+  repeatRule: RepeatRule;
+}
+
 export interface Transaction {
   id: string;
   date: string; // YYYY-MM-DD
@@ -16,12 +30,7 @@ export interface Transaction {
   // 구독 그룹 묶기
   subscriptionId?: string;
   // 반복 규칙 (subscription일 때)
-  repeatRule?: {
-    period: 'monthly' | 'weekly' | 'daily' | 'yearly';
-    dayOfMonth?: number;   // 1~31 (monthly/yearly)
-    dayOfWeek?: number;    // 0(일)~6(토) (weekly)
-    month?: number;        // 1~12 (yearly: 결제 월)
-  };
+  repeatRule?: RepeatRule;
 }
 
 export interface MonthProjection {
@@ -53,6 +62,7 @@ export type Mode = 'full' | 'installment-sub-only';
 
 export interface SpendingData {
   transactions: Transaction[];
+  subscriptions?: Subscription[]; // 이전 버전 데이터에는 없음
   categories: Record<string, string>; // category -> color hex
   month: string; // 현재 보고 있는 달 YYYY-MM
 }

@@ -175,8 +175,8 @@ export function computeProjection(
 
   // 남은 할부 (그달에 납부 예정인 할부 회차 원금)
   let remainingInstallments = 0;
-  const subs: Transaction[] = [];
-  const subHash = new Set<string>();
+  // 구독별 최근 거래 (최신 금액 기준으로 예정액 계산)
+  const latestSubs = new Map<string, Transaction>();
 
   for (const t of transactions) {
     if (t.type === 'installment') {
@@ -184,15 +184,14 @@ export function computeProjection(
       if (due != null && due > 0) remainingInstallments += due;
     }
     if (t.type === 'subscription' && t.subscriptionId) {
-      if (!subHash.has(t.subscriptionId)) {
-        subHash.add(t.subscriptionId);
-        subs.push(t);
-      }
+      const latest = latestSubs.get(t.subscriptionId);
+      if (!latest || t.date > latest.date) latestSubs.set(t.subscriptionId, t);
     }
   }
 
   let remainingSubscriptions = 0;
-  for (const s of subs) {
+  for (const s of latestSubs.values()) {
+    if (monthOf(s.date) >= month) continue; // 이번 달 결제분은 이미 확정 지출에 포함됨
     const due = subscriptionDueForMonth(s, month, todayDate);
     if (due != null && due > 0) remainingSubscriptions += due;
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Transaction } from '@/lib/types';
+import { RepeatRule, Subscription, Transaction } from '@/lib/types';
 import { formatNumber, formatMonth } from '@/lib/format';
 import {
   computeSubscriptionSummary,
@@ -14,12 +14,14 @@ import SubscriptionEditModal from './SubscriptionEditModal';
 interface SubscriptionListProps {
   month: string;
   transactions: Transaction[];
+  subscriptions: Subscription[];
   today: Date;
   enrichedSubs?: (SubscriptionGroup & { nextPayment: { date: string; daysRemaining: number } | null })[];
   upcomingPayments?: UpcomingPayment[];
   priceChanges?: { name: string; previousAmount: number; currentAmount: number; changeRate: number; previousDate: string; currentDate: string }[];
   onEditSubscription?: (sub: SubscriptionGroup) => void;
-  onSaveSubscription?: (sub: SubscriptionGroup) => void;
+  onSaveSubscription: (subscriptionId: string, name: string, repeatRule: RepeatRule) => void;
+  onMergeSubscription: (sourceId: string, targetId: string) => void;
   editingSub?: SubscriptionGroup | null;
   onEditSubscriptionClose?: () => void;
 }
@@ -27,16 +29,18 @@ interface SubscriptionListProps {
 export default function SubscriptionList({
   month,
   transactions,
+  subscriptions,
   today,
   enrichedSubs,
   upcomingPayments,
   priceChanges,
   onEditSubscription,
   onSaveSubscription,
+  onMergeSubscription,
   editingSub,
   onEditSubscriptionClose,
 }: SubscriptionListProps) {
-  const summary = computeSubscriptionSummary(transactions);
+  const summary = computeSubscriptionSummary(transactions, subscriptions);
   const { monthlyTotal, annualTotal, count, groups } = summary;
   const subsWithNextPayment = enrichedSubs ?? enrichWithNextPayment(groups, today);
   const upcoming = upcomingPayments ?? getUpcomingPayments(groups, today);
@@ -186,21 +190,15 @@ export default function SubscriptionList({
           subscriptionId={editingSub.subscriptionId}
           name={editingSub.name}
           dayOfMonth={editingSub.dayOfMonth}
-          period={editingSub.period === 'monthly' ? 'monthly' : 'yearly'}
-          amount={editingSub.amount}
+          period={editingSub.period === 'yearly' ? 'yearly' : 'monthly'}
+          month={editingSub.month ?? Number(editingSub.lastTransactionDate.slice(5, 7))}
+          otherSubscriptions={groups
+            .filter((g) => g.subscriptionId !== editingSub.subscriptionId)
+            .map((g) => ({ id: g.subscriptionId, name: g.name }))}
           transactionCount={editingSub.transactionCount}
           onClose={onEditSubscriptionClose || (() => {})}
-          onSave={(data) => {
-            console.log('[SubList] onSave 호출, data:', data);
-            console.log('[SubList] editingSub:', editingSub);
-            onSaveSubscription?.({
-              ...editingSub,
-              name: data.name,
-              dayOfMonth: data.dayOfMonth,
-              period: data.period,
-              amount: data.amount,
-            });
-          }}
+          onSave={onSaveSubscription}
+          onMerge={onMergeSubscription}
         />
       )}
     </div>

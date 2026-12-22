@@ -1,4 +1,5 @@
 import { Transaction } from './types';
+import { toDateStr } from './format';
 import { SubscriptionGroup } from './subscriptions';
 import { groupSubscriptions, nextPaymentDate, daysUntil, SubscriptionSummary, getUpcomingPayments } from './subscriptions';
 
@@ -226,8 +227,7 @@ export function detectCancellationSuspects(
     if (!nextPaymentDateResult) continue;
 
     const expectedDate = nextPaymentDateResult;
-    const daysPast = daysUntil(lastPaymentDate, today); // 마지막 결제로부터 지난 일수
-    const expectedDaysPast = daysUntil(expectedDate, today);
+    const expectedDaysPast = daysUntil(today, expectedDate); // 예정일로부터 지난 일수 (아직 안 지났으면 0)
 
     // 마지막 결제일이 expectedDate보다 5일 이상 지났고, 새 결제가 없음
     // 즉, 마지막 결제일로부터 expectedDate 경과 후 5일 이상
@@ -243,7 +243,7 @@ export function detectCancellationSuspects(
         name: g.name,
         subscriptionId: g.subscriptionId,
         lastPaymentDate: lastPayment.date,
-        expectedPaymentDate: nextPaymentDateResult.toISOString().slice(0, 10),
+        expectedPaymentDate: toDateStr(nextPaymentDateResult),
         daysPastExpected: expectedDaysPast,
         monthlyAmount: g.monthlyEquivalent,
         monthsSinceLastPayment: monthsSince,

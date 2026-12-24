@@ -1682,3 +1682,7 @@ main {
     grid-template-columns: 1fr;
   }
 }
+
+.file-panel { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 12px; }
+.transfer-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+.transfer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

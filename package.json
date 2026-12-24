@@ -9,13 +9,17 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "cfb": "^1.2.2",
     "chart.js": "^4.6.2",
     "chartjs-plugin-datalabels": "^2.2.0",
     "idb": "^8.0.4",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-chartjs-2": "^6.0.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "read-excel-file": "^9.3.32"
   },
   "devDependencies": {
     "@types/node": "^20",

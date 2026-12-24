@@ -2,9 +2,11 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Transaction } from '@/lib/types';
-import { toDateStr } from '@/lib/format';
+import { formatNumber, toDateStr } from '@/lib/format';
 import { parseTextInput } from '@/lib/parse';
 import { classifyTransactions } from '@/lib/ai';
+import { parseKakaoPay } from '@/lib/kakaopay';
+import { PasswordRequiredError, readXlsxRows } from '@/lib/xlsx';
 import AiAccess from './AiAccess';
 
 type InputTab = 'one-time' | 'installment' | 'subscription';
@@ -53,6 +55,12 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
   const [aiError, setAiError] = useState(false);
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number; parsing?: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 비밀번호를 기다리는 엑셀 파일. 비밀번호는 저장하지 않고 새로고침 전까지만 기억한다
+  const [lockedFile, setLockedFile] = useState<File | null>(null);
+  const [filePassword, setFilePassword] = useState('');
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [transfers, setTransfers] = useState<Transaction[]>([]);
+  const [selectedTransfers, setSelectedTransfers] = useState<Set<string>>(new Set());
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 항목 입력 시 AI 자동 분류 (디바운스 500ms)
@@ -145,11 +153,11 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
   }, [tab, desc, amount, date, category, note, installMonths, installTotal, subDay, onAdd]);
 
   /** 중복을 빼고 AI로 분류한 뒤 등록한다 */
-  const importTransactions = useCallback(async (parsed: Transaction[], submit: (txs: Transaction[]) => void) => {
+  const importTransactions = useCallback(async (parsed: Transaction[], submit: (txs: Transaction[]) => void, extra: string[] = []) => {
     const fresh = filterNew(parsed);
     const skipped = parsed.length - fresh.length;
     if (fresh.length === 0) {
-      setNotice(`${skipped}건 모두 이미 등록된 거래라 추가하지 않았어요.`);
+      setNotice([skipped > 0 ? `${skipped}건 모두 이미 등록된 거래라 추가하지 않았어요.` : '추가할 결제 내역이 없어요.', ...extra].join(' '));
       return;
     }
     setAiProgress({ done: 0, total: fresh.length });
@@ -161,6 +169,7 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
       `${fresh.length}건을 추가했어요.`,
       skipped > 0 && `이미 등록된 ${skipped}건은 건너뛰었어요.`,
       failed > 0 && `${failed}건은 AI 분류에 실패해 원래 카테고리로 넣었어요.`,
+      ...extra,
     ].filter(Boolean).join(' '));
   }, [filterNew]);
 
@@ -183,10 +192,63 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
     }
   }, [importTransactions, onPaste]);
 
+  const importXlsx = useCallback(async (file: File, password: string) => {
+    setNotice(null);
+    setFileError(null);
+    setTransfers([]);
+    setSelectedTransfers(new Set());
+    setAiLoading(true);
+    setAiProgress({ done: 0, total: 1, parsing: true });
+    try {
+      const result = parseKakaoPay(await readXlsxRows(file, password || undefined));
+      if (!result) throw new Error('날짜, 사용처, 금액 열을 찾지 못했어요. 카카오페이 거래내역 파일인지 확인해 주세요.');
+      setLockedFile(null);
+      setTransfers(filterNew(result.transfers));
+      await importTransactions(result.payments, onFile, [
+        result.deposits > 0 && `입금 ${result.deposits}건은 제외했어요.`,
+        result.canceled > 0 && `취소·실패 ${result.canceled}건은 제외했어요.`,
+        result.unreadable.length > 0 && `읽지 못한 행이 있어요: ${result.unreadable.join(', ')}행.`,
+      ].filter((x): x is string => Boolean(x)));
+    } catch (err: unknown) {
+      if (err instanceof PasswordRequiredError) {
+        setLockedFile(file);
+      } else if (err instanceof Error && err.name === 'WrongPasswordError') {
+        setLockedFile(file);
+        setFileError(err.message);
+      } else {
+        setFileError(err instanceof Error ? err.message : '파일을 읽지 못했어요.');
+      }
+    } finally {
+      setAiLoading(false);
+      setAiProgress(null);
+    }
+  }, [filterNew, importTransactions, onFile]);
+
+  const handleTransfersAdd = useCallback(async () => {
+    const chosen = transfers.filter((t) => selectedTransfers.has(t.id));
+    setTransfers([]);
+    setSelectedTransfers(new Set());
+    if (chosen.length === 0) return;
+    setAiLoading(true);
+    try {
+      await importTransactions(chosen, onFile);
+    } finally {
+      setAiLoading(false);
+      setAiProgress(null);
+    }
+  }, [transfers, selectedTransfers, importTransactions, onFile]);
+
   const handleFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
     const file = input.files?.[0];
     if (!file) return;
+    setLockedFile(null);
+    setFileError(null);
+    if (/\.xlsx?$/i.test(file.name)) {
+      input.value = '';
+      await importXlsx(file, filePassword);
+      return;
+    }
     setNotice(null);
     setAiLoading(true);
     setAiProgress({ done: 0, total: 1, parsing: true });
@@ -220,7 +282,7 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
       setAiLoading(false);
       setAiProgress(null);
     }
-  }, [importTransactions, onFile]);
+  }, [importTransactions, importXlsx, filePassword, onFile]);
 
   return (
     <div className="input-card">
@@ -499,15 +561,55 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
       {/* 파일 업로드 */}
       <div className="file-section">
         <div className="paste-label">
-          <span>CSV 파일 업로드</span>
-          <span className="paste-hint">날짜, 항목, 금액, 카테고리 순서로 된 CSV</span>
+          <span>파일 업로드</span>
+          <span className="paste-hint">카카오페이 엑셀 또는 CSV</span>
         </div>
-        <input className="file-input" type="file" accept=".csv" onChange={handleFile} />
+        <input className="file-input" type="file" accept=".xlsx,.csv" disabled={aiLoading} onChange={handleFile} />
         <div className="file-actions">
           <span className="file-hint">
-            엑셀(.xlsx)은 여기서 직접 읽지 못해요. CSV로 저장해서 올려주세요.
+            카카오페이에서 받은 엑셀을 그대로 올리세요. 비밀번호는 이 브라우저 밖으로 나가지 않고, 새 거래의 사용처와 금액만 분류를 위해 AI로 보내요.
           </span>
         </div>
+        {lockedFile && (
+          <form className="file-panel" onSubmit={(e) => { e.preventDefault(); importXlsx(lockedFile, filePassword); }}>
+            <label className="input-label" htmlFor="file-password">{lockedFile.name}의 비밀번호</label>
+            <input
+              id="file-password"
+              className="input-field"
+              type="password"
+              autoComplete="off"
+              autoFocus
+              value={filePassword}
+              onChange={(e) => setFilePassword(e.target.value)}
+            />
+            <button className="paste-btn" type="submit" disabled={!filePassword || aiLoading}>열기</button>
+          </form>
+        )}
+        {fileError && <p className="ai-error" role="alert">{fileError}</p>}
+        {transfers.length > 0 && (
+          <div className="file-panel">
+            <span className="input-label">이체·송금·충전 {transfers.length}건은 아직 넣지 않았어요. 실제 지출만 골라 주세요.</span>
+            {transfers.map((t) => (
+              <label key={t.id} className="transfer-row">
+                <input
+                  type="checkbox"
+                  checked={selectedTransfers.has(t.id)}
+                  onChange={() => setSelectedTransfers((prev) => {
+                    const next = new Set(prev);
+                    if (!next.delete(t.id)) next.add(t.id);
+                    return next;
+                  })}
+                />
+                <span>{t.date.slice(5)}</span>
+                <span className="transfer-name">{t.description}</span>
+                <span>{formatNumber(t.amount)}원</span>
+              </label>
+            ))}
+            <button className="paste-btn" disabled={aiLoading} onClick={handleTransfersAdd}>
+              {selectedTransfers.size > 0 ? `${selectedTransfers.size}건 지출로 추가` : '모두 제외'}
+            </button>
+          </div>
+        )}
       </div>
 
       {notice && <div className="file-section" role="status"><span className="file-hint">{notice}</span></div>}
@@ -522,7 +624,7 @@ export default function DataInput({ onAdd, filterNew, onPaste, onFile }: DataInp
             />
           </div>
           <div className="progress-text">
-            {aiProgress.parsing ? 'CSV 파싱 중...' : `AI 분류 중... ${aiProgress.done} / ${aiProgress.total}건`}
+            {aiProgress.parsing ? '파일 읽는 중...' : `AI 분류 중... ${aiProgress.done} / ${aiProgress.total}건`}
           </div>
         </div>
       )}
